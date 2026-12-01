@@ -61,6 +61,20 @@ describe("A05: 有界 envelope 校验", () => {
     expect(Buffer.byteLength(JSON.stringify(envelope), "utf8")).toBeLessThanOrEqual(16 * 1024);
   });
 
+  it("超过 16 KiB 的持久化 envelope 整体拒绝，不截成假地址", () => {
+    const observations = Array.from({ length: 32 }, (_, index) => ({
+      kind: "web",
+      uri: `https://example.com/${"a".repeat(2000)}/${index}`,
+      evidence: "accessed",
+      adapter: "x",
+      title: "t".repeat(256),
+      locator: "l".repeat(128),
+    }));
+    const oversized = { version: 1, observations: observations.map((item) => ({ ...item })) };
+    const envelope = validateEnvelope(oversized);
+    expect(envelope).toBeUndefined();
+  });
+
   it("巨大数组与深层对象被有界处理", () => {
     const state = emptySourcesState();
     const huge = Array.from({ length: 500 }, (_, index) => ({
@@ -107,6 +121,7 @@ describe("A06: 本地文档读取绑定", () => {
     expect(createReadBinding("linkdir/ok.md", root)).toEqual({ ok: false, reason: "symlink" });
     expect(createReadBinding(".env", root)).toEqual({ ok: false, reason: "secret_path" });
     expect(createReadBinding("main.ts", root)).toEqual({ ok: false, reason: "not_markdown" });
+    expect(createReadBinding("docs", root)).toEqual({ ok: false, reason: "not_regular_file" });
   });
 
   it("两个合法工作树来源保持独立", () => {

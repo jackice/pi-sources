@@ -218,6 +218,35 @@ describe("控制器", () => {
     expect(formatHud({ total: 8, accessed: 5, cited: 3, discovered: 0 })).toBe("Sources (8) · 5 accessed · 3 linked");
   });
 
+  it("A33: 仅有 discovered 时 HUD 隐藏，面板仍可查看", async () => {
+    const entries: ProjectionEntry[] = [
+      {
+        type: "message",
+        id: "d1",
+        parentId: null,
+        message: {
+          role: "toolResult",
+          toolName: "bash",
+          isError: false,
+          details: {
+            [SOURCE_NAMESPACE]: {
+              version: 1,
+              observations: [
+                { kind: "web", uri: "https://example.com/d", evidence: "discovered", adapter: "surf" },
+              ],
+            },
+          },
+        },
+      },
+    ];
+    const controller = new SourcesController(DEFAULT_CONFIG);
+    const ctx = fakeContext(workspace(), entries);
+    await controller.onSessionStart(ctx);
+    expect(controller.getCounts()).toEqual({ total: 1, accessed: 0, cited: 0, discovered: 1 });
+    expect(controller.getHudModel().text).toBeUndefined();
+    expect(ctx.widgets.get("pi-sources")).toBeUndefined();
+  });
+
   it("enabled=false 停止新采集但保留历史投影", async () => {
     const cwd = workspace();
     mkdirSync(join(cwd, "docs"));

@@ -1,8 +1,8 @@
 {
   "mode": "rpc",
-  "surfUrl": "http://127.0.0.1:64663/",
-  "fixturePort": 64663,
-  "providerPort": 64664,
+  "surfUrl": "http://127.0.0.1:56398/",
+  "fixturePort": 56398,
+  "providerPort": 56399,
   "steps": [
     {
       "step": "commands",
@@ -44,58 +44,58 @@
     },
     {
       "step": "initial",
-      "leafId": "ae3b4ec6",
+      "leafId": "de3b4e5d",
       "entries": 15
     },
     {
       "step": "navigate",
-      "leafId": "11c9056e",
+      "leafId": "e947c091",
       "matchesTarget": true
     },
     {
       "step": "branchB",
-      "leafId": "6f6b4d1a",
+      "leafId": "dabd7be7",
       "chainIds": [
-        "0cb057d9",
-        "0a689ca0",
-        "4d0c43df",
-        "d03c55cf",
-        "227f7324",
-        "97d2de6c",
-        "11c9056e",
-        "99f47659",
-        "6f6b4d1a"
+        "3e6697f0",
+        "5e1b8014",
+        "1e39380e",
+        "872c8128",
+        "f5aff0dc",
+        "8c297fa9",
+        "e947c091",
+        "047222cf",
+        "dabd7be7"
       ],
       "hasSurf": false,
       "hasRead": true
     },
     {
       "step": "branchA",
-      "leafId": "ae3b4ec6",
+      "leafId": "de3b4e5d",
       "chainIds": [
-        "0cb057d9",
-        "0a689ca0",
-        "4d0c43df",
-        "d03c55cf",
-        "227f7324",
-        "97d2de6c",
-        "11c9056e",
-        "c17bc451",
-        "d9b35e68",
-        "46deaba7",
-        "d02de809",
-        "dc40b04c",
-        "489d2ce0",
-        "328670ba",
-        "ae3b4ec6"
+        "3e6697f0",
+        "5e1b8014",
+        "1e39380e",
+        "872c8128",
+        "f5aff0dc",
+        "8c297fa9",
+        "e947c091",
+        "776b4f89",
+        "b02a2516",
+        "a033b502",
+        "566bd996",
+        "38b7dfcc",
+        "4ae4941d",
+        "3e387665",
+        "de3b4e5d"
       ],
       "hasSurf": true
     },
     {
       "step": "statsBefore",
       "stats": {
-        "sessionFile": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc/sessions/2026-12-01T13-37-57-726Z_01a231d3-8ddd-763d-b839-5545f1751ae0.jsonl",
-        "sessionId": "01a231d3-8ddd-763d-b839-5545f1751ae0",
+        "sessionFile": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc/sessions/2026-12-01T14-29-40-822Z_01a23202-e756-7354-b31f-3b5f29dad647.jsonl",
+        "sessionId": "01a23202-e756-7354-b31f-3b5f29dad647",
         "userMessages": 5,
         "assistantMessages": 7,
         "toolCalls": 2,
@@ -121,8 +121,8 @@
       "summaryBytes": 456,
       "entries": 18,
       "toolResultIds": [
-        "97d2de6c",
-        "c17bc451"
+        "8c297fa9",
+        "776b4f89"
       ],
       "readDetails": {
         "truncation": {
@@ -156,7 +156,7 @@
           "observations": [
             {
               "kind": "web",
-              "uri": "http://127.0.0.1:64663/",
+              "uri": "http://127.0.0.1:56398/",
               "evidence": "accessed",
               "adapter": "surf",
               "title": "Pi Sources Test Page"
@@ -171,9 +171,9 @@
       "text": "Collect sources",
       "entries": 3,
       "chainIds": [
-        "0cb057d9",
-        "0a689ca0",
-        "4d0c43df"
+        "3e6697f0",
+        "5e1b8014",
+        "1e39380e"
       ],
       "hasSurf": false
     }

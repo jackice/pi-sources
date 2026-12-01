@@ -82,7 +82,7 @@ Optional file: `$PI_CODING_AGENT_DIR/pi-sources.json` (default `~/.pi/agent/pi-s
 }
 ```
 
-Invalid JSON or values fall back to safe defaults with one warning. `enabled: false` stops new
+Invalid JSON or values fall back to safe defaults with one TUI warning. `enabled: false` stops new
 collection but existing branch sources remain browsable.
 
 ## Privacy and limits
@@ -95,13 +95,15 @@ collection but existing branch sources remain browsable.
 - Per-tool envelope: 32 observations, 16 KiB. Per branch: 2000 sources, 16 locators each.
 - Titles/locators are stripped of terminal control sequences and bidi overrides.
 - The extension cannot sanitize raw tool output that Pi itself persists.
+- Local reads are bound before execution and rechecked by path metadata; a same-inode swap between
+  Pi opening the file and the post-read check is a residual TOCTOU window (A06 remains partial).
 
 ## Limitations
 
 - No web search/fetch or GitHub adapter on Pi 1.7.0; those tools are not part of the host.
 - Bare URLs in assistant text are not treated as citations; only Markdown links and reference
   links are.
-- Opening uses macOS `open` or Linux `xdg-open`; Windows falls back to copy-only.
+- Opening uses macOS `open` or Linux `xdg-open`; Windows is unsupported and reports a failure.
 - The source HUD is TUI-only and does not replace other widgets.
 
 ## Uninstall

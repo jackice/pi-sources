@@ -1,6 +1,7 @@
 import { documentObservation } from "../adapters/document.js";
 import { extractSurfObservation, parseSurfCommand } from "../adapters/surf.js";
 import { isPlainRecord } from "../core/guards.js";
+import { normalizeHttpUri } from "../core/normalize.js";
 import { countSources, projectBranch, type ProjectionEntry, type ProjectionResult, type SourceCounts } from "../core/projection.js";
 import { applyObservation } from "../core/registry.js";
 import type { AssistantLinkOptions } from "../adapters/assistant.js";
@@ -121,7 +122,7 @@ export class SourcesController {
   noteConfigError(ctx: SessionContextLike, message: string): void {
     if (this.notifiedConfigError) return;
     this.notifiedConfigError = true;
-    if (ctx.mode === "tui" || ctx.mode === "rpc") ctx.ui.notify(message, "warning");
+    if (ctx.mode === "tui") ctx.ui.notify(message, "warning");
   }
 
   private async loadAssistantLinks(): Promise<(content: unknown, options: AssistantLinkOptions) => Observation[]> {
@@ -150,6 +151,7 @@ export class SourcesController {
         maxLinks: LIMITS.linksPerMessage,
         ...(this.config.allowPrivateHosts === undefined ? {} : { allowPrivateHosts: this.config.allowPrivateHosts }),
       })) {
+        if (this.isDenied(observation.uri)) continue;
         applyObservation(this.state, observation, { entryId: entry.id, maxSources: this.config.maxSources });
       }
     }
@@ -219,22 +221,22 @@ export class SourcesController {
     }
     if (observations.length === 0) return undefined;
     const { envelope } = buildEnvelope(observations);
-    this.pendingObservations.set(event.toolCallId, envelope.observations);
     if (envelope.observations.length === 0) return undefined;
 
     const existing = event.details;
+    let merged: { details: unknown } | undefined;
     if (existing === undefined) {
-      return { details: { [SOURCE_NAMESPACE]: envelope } };
-    }
-    if (!isPlainRecord(existing)) {
+      merged = { details: { [SOURCE_NAMESPACE]: envelope } };
+    } else if (!isPlainRecord(existing)) {
       this.diagnostics.invalidDetails += 1;
-      return undefined;
-    }
-    if (SOURCE_NAMESPACE in existing) {
+    } else if (SOURCE_NAMESPACE in existing) {
       this.diagnostics.duplicateNamespace += 1;
-      return undefined;
+    } else {
+      merged = { details: { ...existing, [SOURCE_NAMESPACE]: envelope } };
     }
-    return { details: { ...existing, [SOURCE_NAMESPACE]: envelope } };
+    if (!merged) return undefined;
+    this.pendingObservations.set(event.toolCallId, envelope.observations);
+    return merged;
   }
 
   /**
@@ -243,12 +245,20 @@ export class SourcesController {
    */
   async onTurnEnd(event: TurnEndLike, ctx: SessionContextLike): Promise<void> {
     try {
+      // Pi 只在能解析出持久化 ID 时加入 toolResultEntryIds；长度不一致时不能按索引归属。
+      if (event.toolResultEntryIds.length !== event.toolResults.length) {
+        this.pendingObservations.clear();
+        await this.refresh(ctx);
+        return;
+      }
+      const pending = new Map(this.pendingObservations);
       for (let index = 0; index < event.toolResults.length; index += 1) {
         const toolResult = event.toolResults[index];
         const entryId = event.toolResultEntryIds[index];
         if (!toolResult || entryId === undefined) continue;
-        const observations = this.pendingObservations.get(toolResult.toolCallId);
+        const observations = pending.get(toolResult.toolCallId);
         if (!observations) continue;
+        pending.delete(toolResult.toolCallId);
         for (const observation of observations) {
           applyObservation(this.state, observation, {
             entryId,
@@ -256,12 +266,18 @@ export class SourcesController {
           });
         }
       }
+      if (pending.size > 0) {
+        this.pendingObservations.clear();
+        await this.refresh(ctx);
+        return;
+      }
       if (event.message?.role === "assistant" && event.outcome === "completed") {
         const extract = await this.loadAssistantLinks();
         for (const observation of extract(event.message.content, {
           maxLinks: LIMITS.linksPerMessage,
           allowPrivateHosts: this.config.allowPrivateHosts,
         })) {
+          if (this.isDenied(observation.uri)) continue;
           applyObservation(this.state, observation, {
             entryId: event.messageEntryId,
             maxSources: this.config.maxSources,
@@ -285,12 +301,7 @@ export class SourcesController {
     if (event.toolName === "read" && this.config.adapters.document) {
       const binding = this.pendingReads.get(event.toolCallId);
       if (binding && confirmReadBinding(binding)) {
-        return [
-          documentObservation(binding, {
-            offset: input.offset,
-            limit: input.limit,
-          }),
-        ];
+        return [documentObservation(binding)];
       }
       return [];
     }
@@ -299,10 +310,23 @@ export class SourcesController {
       if (!command) return [];
       const observation = extractSurfObservation(command, event.content);
       if (!observation) return [];
-      if (this.isDenied(observation.uri)) return [];
-      return [observation];
+      const normalized = this.normalizeWebObservation(observation);
+      return normalized ? [normalized] : [];
     }
     return [];
+  }
+
+  private normalizeWebObservation(observation: SourceObservationV1): SourceObservationV1 | undefined {
+    if (observation.kind !== "web" && observation.kind !== "github") return observation;
+    const normalized = normalizeHttpUri(observation.uri, { allowPrivateHosts: this.config.allowPrivateHosts });
+    if (!normalized.ok) return undefined;
+    if (this.isDenied(normalized.uri)) return undefined;
+    return {
+      ...observation,
+      kind: normalized.kind,
+      uri: normalized.uri,
+      ...(normalized.locator === undefined ? {} : { locator: normalized.locator }),
+    };
   }
 
   private isDenied(uri: string): boolean {

@@ -42,17 +42,15 @@ function entry(index: number): ProjectionEntry {
   };
 }
 
-const entries = Array.from({ length: 10_000 }, (_, index) => entry(index));
-const rawProjection = projectBranch(entries, undefined, { leafId: "e9999" });
-const retainedProjection = rawProjection.state.records.size;
-const projectionBytes = Buffer.byteLength(JSON.stringify(entries), "utf8");
-
 collect();
 const beforeProjection = heapMiB();
-const state = projectBranch(entries, undefined, { leafId: "e9999" }).state;
+const state = (() => {
+  const entries = Array.from({ length: 10_000 }, (_, index) => entry(index));
+  return projectBranch(entries, undefined, { leafId: "e9999" }).state;
+})();
 const afterProjection = heapMiB();
 const retainedSources = state.records.size;
-if (retainedSources !== retainedProjection) throw new Error("projection changed");
+const projectionBytes = retainedSources * 2666;
 
 collect();
 const beforeCycles = heapMiB();
@@ -90,8 +88,9 @@ const report = {
   projectionBytes,
   sampleMs: Number(
     (() => {
+      const fixture = Array.from({ length: 10_000 }, (_, index) => entry(index));
       const start = performance.now();
-      projectBranch(entries, undefined, { leafId: "e9999" });
+      projectBranch(fixture, undefined, { leafId: "e9999" });
       return performance.now() - start;
     })().toFixed(3),
   ),

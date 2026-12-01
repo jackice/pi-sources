@@ -67,7 +67,8 @@ function frame(width: number, left: string, right: string): string {
 function innerLine(text: string, width: number): string {
   const side = BORDERS.rounded.vertical;
   const inner = Math.max(0, width - 2);
-  return fitLine(`${side}${fitLine(text, inner)}${side}`, width);
+  const singleLine = text.replace(/[\r\n\u2028\u2029]+/g, " ");
+  return fitLine(`${side}${fitLine(singleLine, inner)}${side}`, width);
 }
 
 export interface PanelOptions {
@@ -191,7 +192,9 @@ export class SourcesPanel {
   }) {
     this.state = input.state;
     this.records = [...input.state.records.values()].sort((left, right) => {
-      if (left.lastEntryId !== right.lastEntryId) return left.lastEntryId < right.lastEntryId ? 1 : -1;
+      const leftSequence = left.lastSequence ?? 0;
+      const rightSequence = right.lastSequence ?? 0;
+      if (leftSequence !== rightSequence) return rightSequence - leftSequence;
       return left.id.localeCompare(right.id);
     });
     this.handlers = input.handlers;
@@ -312,10 +315,7 @@ export class SourcesPanel {
     }
     const record = this.filtered()[this.selected];
     if (this.matchesKey(data, "tui.select.confirm") && record) {
-      void this.handlers.onOpen(record).then((result) => {
-        this.statusMessage = result.ok ? "Opened" : `Open failed: ${result.reason}`;
-        this.bump();
-      });
+      this.openSelected();
       return;
     }
     if (data === "y" && record) {
@@ -324,6 +324,15 @@ export class SourcesPanel {
         this.bump();
       });
     }
+  }
+
+  private openSelected(): void {
+    const record = this.filtered()[this.selected];
+    if (!record) return;
+    void this.handlers.onOpen(record).then((result) => {
+      this.statusMessage = result.ok ? "Opened" : `Open failed: ${result.reason}`;
+      this.bump();
+    });
   }
 
   invalidate(): void {

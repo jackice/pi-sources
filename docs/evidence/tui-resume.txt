@@ -20,9 +20,9 @@
 
  {"piSourcesSurf":1,"ok":true,"data":{"url":"http://127.0.0.1:8765/","title":"Pi Sources Test Page","content":"Sources
  Fixture\n\nHello from the local fixture page. Alpha bravo
- charlie.\n\nOther","contentStatus":"ready","truncated":false,"tabId":1463708587}}
+ charlie.\n\nOther","contentStatus":"ready","truncated":false,"tabId":1463708662}}
 
- Took 1.4s
+ Took 1.6s
 
 
  我读取了本地文档与 Surf 页面。
@@ -32,7 +32,7 @@
 
  完成。
 
- Sources (3) · 2 accessed · 1 linked
+ Sources (2) · 1 accessed · 1 linked
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

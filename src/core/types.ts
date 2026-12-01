@@ -48,6 +48,8 @@ export interface SourceRecord {
   lastEntryId: string;
   locators: readonly string[];
   observationCount: number;
+  /** 单调递增的最后一次 observation 序号，用于 recent-first 排序。 */
+  lastSequence?: number;
 }
 
 export interface SourcesState {
@@ -60,6 +62,7 @@ export interface SourcesState {
   rejectedObservations: number;
   unknownEnvelopeVersions: number;
   truncatedInputs: number;
+  nextObservationSequence: number;
 }
 
 export function emptySourcesState(): SourcesState {
@@ -70,6 +73,7 @@ export function emptySourcesState(): SourcesState {
     rejectedObservations: 0,
     unknownEnvelopeVersions: 0,
     truncatedInputs: 0,
+    nextObservationSequence: 0,
   };
 }
 
@@ -94,6 +98,10 @@ export interface ValidationResult {
 
 function utf8Length(text: string): number {
   return Buffer.byteLength(text, "utf8");
+}
+
+function singleLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/[\u0000-\u001f\u007f]/g, "").trim();
 }
 
 function optionalString(value: unknown, limit: number): string | undefined | null {
@@ -134,6 +142,10 @@ export function validateEnvelope(value: unknown): ValidationResult | undefined {
       rejected += 1;
       continue;
     }
+    if (/[\s\u0000-\u001f\u007f]/.test(uri)) {
+      rejected += 1;
+      continue;
+    }
     if (typeof evidence !== "string" || EVIDENCES[evidence] !== true) {
       rejected += 1;
       continue;
@@ -149,26 +161,32 @@ export function validateEnvelope(value: unknown): ValidationResult | undefined {
       rejected += 1;
       continue;
     }
+    const cleanTitle = title === undefined ? undefined : singleLine(title);
+    const cleanLocator = locator === undefined ? undefined : singleLine(locator);
     observations.push({
       kind: kind as SourceKind,
       uri,
       evidence: evidence as EvidenceKind,
       adapter,
-      ...(title === undefined ? {} : { title }),
+      ...(cleanTitle === undefined || cleanTitle.length === 0 ? {} : { title: cleanTitle }),
       ...(revision === undefined ? {} : { revision }),
-      ...(locator === undefined ? {} : { locator }),
+      ...(cleanLocator === undefined || cleanLocator.length === 0 ? {} : { locator: cleanLocator }),
     });
   }
 
   const omittedRaw = typeof value.omitted === "number" && Number.isSafeInteger(value.omitted) && value.omitted > 0 ? value.omitted : 0;
   const truncated = raw.length > limit;
   const omitted = Math.min(Number.MAX_SAFE_INTEGER, omittedRaw + (raw.length - limit));
+  const envelope: SourceEnvelopeV1 = {
+    version: 1,
+    observations,
+    ...(omitted > 0 ? { omitted } : {}),
+  };
+  if (Buffer.byteLength(JSON.stringify(envelope), "utf8") > LIMITS.envelopeBytes) {
+    return undefined;
+  }
   return {
-    envelope: {
-      version: 1,
-      observations,
-      ...(omitted > 0 ? { omitted } : {}),
-    },
+    envelope,
     rejected,
     truncated,
   };
@@ -181,7 +199,14 @@ export interface EnvelopeBuildResult {
 
 /** 构建 envelope：按每工具上限截断，并保证 UTF-8 序列化不超过预算。 */
 export function buildEnvelope(observations: readonly SourceObservationV1[]): EnvelopeBuildResult {
-  let accepted = observations.slice(0, LIMITS.observationsPerTool);
+  const withinFieldLimits = observations.filter(
+    (observation) =>
+      utf8Length(observation.uri) <= LIMITS.uriBytes &&
+      (observation.title === undefined || utf8Length(observation.title) <= LIMITS.titleBytes) &&
+      (observation.locator === undefined || utf8Length(observation.locator) <= LIMITS.locatorBytes) &&
+      (observation.revision === undefined || utf8Length(observation.revision) <= LIMITS.locatorBytes),
+  );
+  let accepted = withinFieldLimits.slice(0, LIMITS.observationsPerTool);
   let omitted = observations.length - accepted.length;
   let envelope: SourceEnvelopeV1 = {
     version: 1,

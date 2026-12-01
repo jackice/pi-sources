@@ -12,8 +12,9 @@ Verified: 2026-12-01 on macOS 25.6.0 (arm64).
 | Surf CLI | not a package peer | 2.20.0 | Required only for the Surf adapter |
 | OS | macOS primary, Linux for CLI actions | macOS 25.6.0 | Windows open action is copy-only |
 
-No exact-version pins and no version-conditional behavior. `pnpm-lock.yaml` pins the test
-resolution; the published manifest keeps semver ranges.
+Ranges are declared, but only the single 1.7.0 / 0.9.3 endpoint is verified; §8.1 four-combination
+coverage is not met. `pnpm-lock.yaml` pins the test resolution; the published manifest keeps
+semver ranges.
 
 ## Verified host capabilities
 
@@ -44,6 +45,12 @@ Stock Pi 1.7.0 ships `read`, `bash`, `edit`, `write`, `find`, `grep`, `ls` and s
 has no hosted web-search tool, no fetch/read tool and no GitHub tool. Rather than invent an
 unverifiable adapter, `web` and `github` collection is not shipped. Their acceptance cases are
 BLOCKED in `docs/acceptance.md`.
+
+## Residual limits
+
+Local read binding validates the target before execution and rechecks inode/size/mtime after the
+read. It cannot observe the exact descriptor Pi opened, so a same-inode swap inside that window is
+not detected; A06 stays PARTIAL.
 
 ## Mode behavior
 

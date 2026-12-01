@@ -93,8 +93,17 @@ export function sanitizeLocator(value: string | undefined): string | undefined {
 }
 
 function isPrivateHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host === "::1") return true;
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "::") return true;
+  if (host.startsWith("::ffff:")) {
+    const mapped = host.slice("::ffff:".length);
+    if (/^[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(mapped)) {
+      const [high = "0", low = "0"] = mapped.split(":");
+      const value = (Number.parseInt(high, 16) * 0x10000 + Number.parseInt(low, 16)) >>> 0;
+      return isPrivateHost(`${value >>> 24}.${(value >>> 16) & 0xff}.${(value >>> 8) & 0xff}.${value & 0xff}`);
+    }
+    return isPrivateHost(mapped);
+  }
   if (host.includes(":") && (host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd"))) return true;
   if (host === "0.0.0.0") return true;
   if (host.startsWith("127.")) return true;
@@ -107,7 +116,7 @@ function isPrivateHost(hostname: string): boolean {
 }
 
 function hasSensitiveKey(text: string): boolean {
-  for (const part of text.split("&")) {
+  for (const part of text.split(/[&?;]/)) {
     const key = part.split("=")[0] ?? "";
     if (SENSITIVE_KEYS[key.toLowerCase()] === true) return true;
   }

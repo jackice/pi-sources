@@ -63,7 +63,8 @@ record. Evidence is a set, so one source can be `accessed+cited`.
 - `tool_call` binds a local read target before execution.
 - `tool_result` validates adapters and returns a patched `details`, preserving unknown keys.
 - `turn_end` applies the committed tool-result and assistant entries incrementally.
-- `session_tree`, `session_compact`, fork/switch/reload trigger a full rebuild.
+- `session_tree`, `session_compact`, fork/switch/reload call `refresh`; it rebuilds when the last
+  projected entry is not on the new chain and applies only the new tail otherwise.
 - `session_shutdown` clears widgets, pending reads and pending observations.
 
 ## Resource bounds

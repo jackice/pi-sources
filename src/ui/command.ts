@@ -50,7 +50,13 @@ export function registerSourcesCommand(pi: ExtensionAPI, controller: SourcesCont
           state: controller.getState(),
           handlers: {
             onOpen: async (record) => {
-              if (!record.uri.startsWith("file:")) return openUri(record.uri);
+              let protocol: string;
+              try {
+                protocol = new URL(record.uri).protocol;
+              } catch {
+                return { ok: false, reason: "invalid_uri" };
+              }
+              if (protocol !== "file:") return openUri(record.uri);
               const target = localOpenTarget(record.uri, ctx.cwd);
               if (!target.ok) return { ok: false, reason: target.reason };
               return openUri(target.uri);

@@ -46,11 +46,13 @@ export function applyObservation(
       locators: mergeLocators(existing.locators, observation.locator),
       observationCount: existing.observationCount + 1,
       lastEntryId: context.entryId,
+      lastSequence: state.nextObservationSequence,
       ...(existing.title === undefined && observation.title !== undefined ? { title: observation.title } : {}),
       ...(existing.revision === undefined && observation.revision !== undefined
         ? { revision: observation.revision }
         : {}),
     });
+    state.nextObservationSequence += 1;
     return state;
   }
   const maxSources = context.maxSources ?? LIMITS.maxSources;
@@ -67,9 +69,11 @@ export function applyObservation(
     lastEntryId: context.entryId,
     locators: observation.locator === undefined ? [] : [observation.locator],
     observationCount: 1,
+    lastSequence: state.nextObservationSequence,
     ...(observation.title === undefined ? {} : { title: observation.title }),
     ...(observation.revision === undefined ? {} : { revision: observation.revision }),
   };
+  state.nextObservationSequence += 1;
   records.set(id, record);
   return state;
 }
@@ -89,7 +93,9 @@ export function applyEnvelope(
 /** recent-first，稳定 tie-break id。 */
 export function sortedRecords(state: SourcesState): readonly SourceRecord[] {
   return [...state.records.values()].sort((left, right) => {
-    if (left.lastEntryId !== right.lastEntryId) return left.lastEntryId < right.lastEntryId ? 1 : -1;
+    const leftSequence = left.lastSequence ?? 0;
+    const rightSequence = right.lastSequence ?? 0;
+    if (leftSequence !== rightSequence) return rightSequence - leftSequence;
     return left.id.localeCompare(right.id);
   });
 }

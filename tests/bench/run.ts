@@ -4,9 +4,12 @@ import { join } from "node:path";
 
 import { emptySourcesState, type SourceEnvelopeV1, type SourceObservationV1, buildEnvelope } from "../../src/core/types.js";
 import { projectBranch, type ProjectionEntry } from "../../src/core/projection.js";
+import { applyEnvelope, sortedRecords } from "../../src/core/registry.js";
+import { normalizeHttpUri } from "../../src/core/normalize.js";
+import { parseSurfCommand, parseSurfEnvelope } from "../../src/adapters/surf.js";
 import { DEFAULT_CONFIG, type SourcesConfig } from "../../src/pi/config.js";
 import { SourcesController } from "../../src/pi/controller.js";
-import { renderPanel } from "../../src/ui/view.js";
+import { filterSources, renderPanel } from "../../src/ui/view.js";
 
 const outDir = join(process.cwd(), "bench", "raw");
 mkdirSync(outDir, { recursive: true });
@@ -92,11 +95,27 @@ function a43(): SummaryRow[] {
   }
 
   const hot: number[] = [];
-  const observations = Array.from({ length: 32 }, (_, index) => observation(index));
+  const command = parseSurfCommand("pi-sources-surf read https://example.com/source");
+  const payload = JSON.stringify({
+    piSourcesSurf: 1,
+    ok: true,
+    data: { url: "https://example.com/source", title: "Source", content: "body", contentStatus: "ready" },
+  });
+  const mergeState = emptySourcesState();
   for (let index = 0; index < 10_000; index += 1) {
     const start = performance.now();
-    const { envelope } = buildEnvelope(observations);
-    if (envelope.observations.length !== 32) throw new Error("unexpected envelope size");
+    const envelope = parseSurfEnvelope([{ type: "text", text: payload }]);
+    const data = envelope?.data;
+    const url = data !== null && typeof data === "object" && "url" in data ? data.url : undefined;
+    const normalized = typeof url === "string" ? normalizeHttpUri(url) : undefined;
+    if (!command || !normalized?.ok) throw new Error("unexpected adapter failure");
+    const built = buildEnvelope(
+      Array.from({ length: 32 }, (_, offset) => ({
+        ...observation(offset),
+        uri: `${normalized.uri}/${offset}`,
+      })),
+    );
+    applyEnvelope(mergeState, built.envelope, { entryId: `e${index}` });
     hot.push(performance.now() - start);
   }
 
@@ -219,8 +238,9 @@ function a46(): SummaryRow[] {
   const samples: number[] = [];
   for (let run = 0; run < 200; run += 1) {
     const start = performance.now();
+    const filtered = filterSources(sortedRecords(state), "all", run % 2 === 0 ? "" : "source 9");
     renderPanel({
-      records,
+      records: filtered,
       state,
       width: 80,
       filter: "all",
