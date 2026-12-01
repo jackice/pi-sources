@@ -117,15 +117,22 @@ describe("A33/A35/A37: 面板渲染", () => {
     expect(FILTERS).toEqual(["all", "accessed", "cited", "discovered"]);
   });
 
-  it("键盘：Tab 切过滤、/ 搜索、Esc 先退出搜索再关闭", () => {
+  it("键盘：Tab 切过滤、/ 搜索、Enter 打开、Esc 先退出搜索再关闭", async () => {
     const records = [
       record({ id: "a", title: "Alpha", evidence: new Set(["accessed"]) }),
       record({ id: "b", title: "Beta", evidence: new Set(["cited"]) }),
     ];
     let closed = false;
+    const opened: string[] = [];
     const panel = new SourcesPanel({
       state: state(records),
-      handlers: { onOpen: async () => ({ ok: true }), onCopy: async () => ({ ok: true }) },
+      handlers: {
+        onOpen: async (record) => {
+          opened.push(record.id);
+          return { ok: true };
+        },
+        onCopy: async () => ({ ok: true }),
+      },
       matchesKey: (data, action) => {
         const table: Record<string, string[]> = {
           "tui.input.tab": ["\t"],
@@ -144,10 +151,14 @@ describe("A33/A35/A37: 面板渲染", () => {
     panel.handleInput("\t");
     expect(panel.render(80).join("\n")).toContain("[Accessed]");
     panel.handleInput("/");
-    panel.handleInput("b");
-    expect(panel.render(80).join("\n")).toContain("Search: b");
+    panel.handleInput("a");
+    expect(panel.render(80).join("\n")).toContain("Search: a");
     panel.handleInput("\u001b");
     expect(closed).toBe(false);
+    panel.handleInput("/");
+    panel.handleInput("\r");
+    await Promise.resolve();
+    expect(opened).toEqual(["a"]);
     panel.handleInput("\u001b");
     expect(closed).toBe(true);
   });

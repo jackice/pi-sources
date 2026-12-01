@@ -262,6 +262,7 @@ export class SourcesPanel {
       if (this.matchesKey(data, "tui.select.confirm")) {
         this.searchMode = false;
         this.bump();
+        this.openSelected();
         return;
       }
       if (data === "\u007f" || data === "\b") {
