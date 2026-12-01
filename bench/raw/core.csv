@@ -1,0 +1,9 @@
+name,p50,p95,p99
+A43 unrelated tool event (ms),0.0001,0.0002,0.0004
+A43 adapter hot path (ms),0.0019,0.0021,0.0025
+A43 worst legal input (ms),0.1101,0.1394,0.165
+A44 rebuild 1000 sources / 10000 entries (ms),6.1715,8.6897,15.9329
+A45 5000 appends (ms),11.9823,11.9823,11.9823
+A45 10000 appends (ms),20.4085,20.4085,20.4085
+A45 ratio,1.7032,1.7032,1.7032
+A46 search/render 1000 sources (ms),0.048,0.0729,0.1693

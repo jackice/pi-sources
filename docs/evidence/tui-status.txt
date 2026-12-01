@@ -1,0 +1,40 @@
+
+ Collect sources
+
+
+
+ read docs/notes.md
+
+
+
+ $ PI_SOURCES_ALLOW_LOOPBACK=1 node /Users/jackice/dev/src/github.com/jackice/pi-sources/bin/pi-sources-surf.mjs read
+ http://127.0.0.1:8765/ --session pi-sources-tui
+
+ {"piSourcesSurf":1,"ok":true,"data":{"url":"http://127.0.0.1:8765/","title":"Pi Sources Test Page","content":"Sources
+ Fixture\n\nHello from the local fixture page. Alpha bravo
+ charlie.\n\nOther","contentStatus":"ready","truncated":false,"tabId":1463708587}}
+
+ Took 1.4s
+
+
+ 我读取了本地文档与 Surf 页面。
+
+ - 文档链接：notes
+ - 代码链接：pi-sources
+
+ 完成。
+
+ Sources: 3 unique
+ Accessed: 2 · Linked: 1 · Discovered: 0
+ Adapters: surf,document
+ Coverage: Surf wrapper + local Markdown; web search and GitHub tools are unsupported on Pi.
+ Limits: 0 skipped · 0 omitted · 0 rejected
+ Envelopes: 0 unknown · 0 truncated
+ Diagnostics: 0 invalid details · 0 duplicate namespace · 0 adapter errors
+
+ Sources (3) · 2 accessed · 1 linked
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/tui/work (develop)
+9.3%/16k (auto)                                                                                                     fake

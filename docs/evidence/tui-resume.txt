@@ -1,0 +1,40 @@
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist, probe.ts, provider.ts
+
+
+ Collect sources
+
+
+
+ read docs/notes.md
+
+
+
+ $ PI_SOURCES_ALLOW_LOOPBACK=1 node /Users/jackice/dev/src/github.com/jackice/pi-sources/bin/pi-sources-surf.mjs read
+ http://127.0.0.1:8765/ --session pi-sources-tui
+
+ {"piSourcesSurf":1,"ok":true,"data":{"url":"http://127.0.0.1:8765/","title":"Pi Sources Test Page","content":"Sources
+ Fixture\n\nHello from the local fixture page. Alpha bravo
+ charlie.\n\nOther","contentStatus":"ready","truncated":false,"tabId":1463708587}}
+
+ Took 1.4s
+
+
+ 我读取了本地文档与 Surf 页面。
+
+ - 文档链接：notes
+ - 代码链接：pi-sources
+
+ 完成。
+
+ Sources (3) · 2 accessed · 1 linked
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/tui/work (develop)
+9.3%/16k (auto)                                                                                                     fake

@@ -1,0 +1,176 @@
+// P0 离线 provider：按固定脚本返回工具调用与最终回答，并保存收到的请求。
+// 仅用于 P0 证据采集，不进入发布包。
+import { createServer } from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const port = Number(process.env.P0_PORT ?? 0);
+const scenario = process.env.P0_SCENARIO ?? "sources";
+const captureDir = process.env.P0_CAPTURE_DIR;
+const label = process.env.P0_RUN_LABEL ?? "run";
+const docPath = process.env.P0_DOC_PATH ?? "docs/notes.md";
+const surfUrl = process.env.P0_SURF_URL ?? "http://127.0.0.1:8765/";
+const surfSession = process.env.P0_SURF_SESSION ?? "pi-sources-p0";
+const wrapperPath = process.env.P0_WRAPPER ?? "bin/pi-sources-surf.mjs";
+const messageLimit = process.env.P0_MESSAGE_LIMIT;
+
+if (captureDir) mkdirSync(captureDir, { recursive: true });
+let requestCount = 0;
+
+function capture(body) {
+  requestCount += 1;
+  if (!captureDir) return;
+  writeFileSync(join(captureDir, `${label}-${String(requestCount).padStart(3, "0")}.json`), `${JSON.stringify(body, null, 2)}\n`);
+}
+
+function sse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function chunk(delta, finishReason = null) {
+  return {
+    id: "chatcmpl-p0",
+    object: "chat.completion.chunk",
+    created: Math.floor(Date.now() / 1000),
+    model: "p0-fake",
+    choices: [{ index: 0, delta, finish_reason: finishReason }],
+  };
+}
+
+function toolCallResponse(res, calls) {
+  sse(res, chunk({ role: "assistant", content: "" }));
+  calls.forEach((call, index) => {
+    sse(
+      res,
+      chunk({
+        tool_calls: [
+          {
+            index,
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: JSON.stringify(call.args) },
+          },
+        ],
+      }),
+    );
+  });
+  sse(res, chunk({}, "tool_calls"));
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
+function textResponse(res, text) {
+  sse(res, chunk({ role: "assistant", content: "" }));
+  sse(res, chunk({ content: text }));
+  sse(res, chunk({}, "stop"));
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
+function decide(body) {
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const assistantCount = messages.filter((message) => message.role === "assistant").length;
+  const calledTools = [];
+  for (const message of messages) {
+    if (message.role !== "assistant" || !Array.isArray(message.tool_calls)) continue;
+    for (const call of message.tool_calls) {
+      const name = call?.function?.name;
+      if (typeof name === "string") calledTools.push(name);
+    }
+  }
+
+  const systemText = JSON.stringify(messages.find((message) => message.role === "system") ?? "");
+  if (/summari[sz]ation assistant|summarize the conversation/i.test(systemText)) {
+    return { kind: "text", text: "Summary: user collected sources; assistant responded." };
+  }
+  if (scenario === "hello") return { kind: "text", text: "Hello." };
+  if (scenario === "tool-only") {
+    if (assistantCount === 0) {
+      return { kind: "tools", calls: [{ id: "call_read_1", name: "read", args: { path: docPath } }] };
+    }
+    return { kind: "text", text: "Read complete." };
+  }
+  if (scenario === "sources") {
+    if (assistantCount === 0) {
+      return { kind: "tools", calls: [{ id: "call_read_1", name: "read", args: { path: docPath } }] };
+    }
+    if (!calledTools.includes("bash")) {
+      return {
+        kind: "tools",
+        calls: [
+          {
+            id: "call_surf_1",
+            name: "bash",
+            args: {
+              command: `PI_SOURCES_ALLOW_LOOPBACK=1 node ${wrapperPath} read ${surfUrl} --session ${surfSession}`,
+            },
+          },
+        ],
+      };
+    }
+    return {
+      kind: "text",
+      text: [
+        "我读取了本地文档与 Surf 页面。",
+        "",
+        `- 文档链接：[notes](${surfUrl})`,
+        "- 代码链接：[pi-sources](https://github.com/jackice/pi-sources)",
+        "",
+        "完成。",
+      ].join("\n"),
+    };
+  }
+  if (scenario === "long") {
+    if (assistantCount === 0) {
+      return { kind: "tools", calls: [{ id: "call_read_big", name: "read", args: { path: docPath } }] };
+    }
+    return { kind: "text", text: "Long read complete." };
+  }
+  return { kind: "text", text: `Scenario ${scenario} done.` };
+}
+
+const server = createServer((req, res) => {
+  if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
+    res.writeHead(404, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "not found" } }));
+    return;
+  }
+  let raw = "";
+  req.setEncoding("utf8");
+  req.on("data", (chunk) => {
+    raw += chunk;
+  });
+  req.on("end", () => {
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "invalid json" } }));
+      return;
+    }
+    capture(body);
+    if (messageLimit) {
+      const size = JSON.stringify(body.messages ?? []).length;
+      if (size > Number(messageLimit)) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: `request too large: ${size}` } }));
+        return;
+      }
+    }
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    const decision = decide(body);
+    if (decision.kind === "tools") toolCallResponse(res, decision.calls);
+    else textResponse(res, decision.text);
+  });
+});
+
+server.listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  const actualPort = typeof address === "object" && address ? address.port : port;
+  process.stdout.write(`P0_PROVIDER_PORT=${actualPort}\n`);
+});

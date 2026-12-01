@@ -1,0 +1,125 @@
+# @jackice/pi-sources
+
+Show the sources a Pi session actually accessed or cited, using only persisted branch entries.
+No model-facing tool, no extra model request, no background network access.
+
+## Status
+
+P0/P1 prototype for Pi 1.7.0. It is not a stable release: web search, web fetch and GitHub tools do
+not exist in a stock Pi 1.7.0 session, so those adapters are intentionally absent. See
+[`docs/acceptance.md`](docs/acceptance.md) for the exact PASS/BLOCKED matrix.
+
+## Install
+
+```bash
+pnpm build
+pi -e ./dist/index.js
+```
+
+For normal use add the package to Pi's settings:
+
+```bash
+pi install npm:@jackice/pi-sources
+```
+
+## What is collected
+
+| Source | Collector | Evidence |
+|---|---|---|
+| Surf reads through `pi-sources-surf` | `bash` tool result parsing | `accessed` when the page is ready and non-empty |
+| Surf location through `pi-sources-surf locate` | `bash` tool result parsing | `discovered` |
+| Local Markdown read by Pi's `read` tool | pre-read path binding + post-read identity check | `accessed` |
+| Explicit Markdown links in committed assistant text | Markdown AST, code excluded | `cited` |
+
+Everything is attached to the real `toolResult` as `details["pi-sources"]`, so branch, fork and
+compaction behavior follows Pi's own session tree. Nothing is written to the model prompt or a
+separate file.
+
+## Surf wrapper
+
+Pi has no structured Surf tool. The package ships a small explicit wrapper. It runs public Surf
+commands (`session.ensure`, `go`, `js`, `page.readiness`) and prints one strict JSON line:
+
+```bash
+pi-sources-surf read https://example.com --session my-session
+pi-sources-surf locate https://example.com
+```
+
+```json
+{"piSourcesSurf":1,"ok":true,"data":{"url":"https://example.com/","title":"Example","content":"...","contentStatus":"ready","truncated":false,"tabId":1}}
+```
+
+The adapter accepts only a single, shell-free wrapper invocation. Pipes, redirects, command
+substitution, multiple commands and raw `surf` calls are ignored. If the final URL is missing,
+loopback/private, or the page is a login/challenge/error state, no `accessed` observation is
+recorded.
+
+Loopback and private hosts are rejected unless `PI_SOURCES_ALLOW_LOOPBACK=1` is set for local
+tests.
+
+## Commands
+
+- `/sources` — interactive TUI list. Tabs filter All/Accessed/Linked/Discovered, `/` searches,
+  Enter opens, `y` copies, Esc exits search then closes.
+- `/sources status` — counts, enabled adapters, limits and diagnostics.
+- `/sources help` — usage.
+
+Commands and the HUD are registered only in TUI mode. Print/JSON/RPC sessions still collect
+records; they never emit UI records.
+
+## Configuration
+
+Optional file: `$PI_CODING_AGENT_DIR/pi-sources.json` (default `~/.pi/agent/pi-sources.json`).
+
+```json
+{
+  "enabled": true,
+  "hud": true,
+  "includeDiscovered": false,
+  "adapters": { "surf": true, "document": true },
+  "denyHosts": ["internal.example"],
+  "maxSources": 2000
+}
+```
+
+Invalid JSON or values fall back to safe defaults with one warning. `enabled: false` stops new
+collection but existing branch sources remain browsable.
+
+## Privacy and limits
+
+- Only normalized URIs, sanitized titles/locators, revisions and evidence kinds are stored.
+- URLs with userinfo, non-http(s) schemes, sensitive query keys, sensitive fragments, loopback or
+  private hosts are rejected before persistence.
+- Local reads must stay inside the session cwd, be regular Markdown files, avoid symlink parents
+  and secret-looking paths, and keep the same inode/size/mtime across the read.
+- Per-tool envelope: 32 observations, 16 KiB. Per branch: 2000 sources, 16 locators each.
+- Titles/locators are stripped of terminal control sequences and bidi overrides.
+- The extension cannot sanitize raw tool output that Pi itself persists.
+
+## Limitations
+
+- No web search/fetch or GitHub adapter on Pi 1.7.0; those tools are not part of the host.
+- Bare URLs in assistant text are not treated as citations; only Markdown links and reference
+  links are.
+- Opening uses macOS `open` or Linux `xdg-open`; Windows falls back to copy-only.
+- The source HUD is TUI-only and does not replace other widgets.
+
+## Uninstall
+
+Remove the package from Pi settings (`pi remove npm:@jackice/pi-sources`) or stop loading the
+extension. Session files are not modified; envelopes remain readable by older versions.
+
+## Development
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+RUN_PI_INTEGRATION=1 pnpm test:integration
+RUN_PI_COMPAT=1 pnpm test:compat
+pnpm bench
+pnpm bench:heap
+pnpm bench:startup
+```
+
+See `docs/architecture.md`, `docs/compatibility.md`, `docs/acceptance.md` and `bench/report.md`.

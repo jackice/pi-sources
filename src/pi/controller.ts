@@ -1,0 +1,337 @@
+import { documentObservation } from "../adapters/document.js";
+import { extractSurfObservation, parseSurfCommand } from "../adapters/surf.js";
+import { isPlainRecord } from "../core/guards.js";
+import { countSources, projectBranch, type ProjectionEntry, type ProjectionResult, type SourceCounts } from "../core/projection.js";
+import { applyObservation } from "../core/registry.js";
+import type { AssistantLinkOptions } from "../adapters/assistant.js";
+import type { SourceObservationV1 as Observation } from "../core/types.js";
+import {
+  LIMITS,
+  SOURCE_NAMESPACE,
+  type SourcesState,
+  type SourceObservationV1,
+  buildEnvelope,
+  emptySourcesState,
+} from "../core/types.js";
+import { confirmReadBinding, createReadBinding, type ReadBinding } from "./read-binding.js";
+import type { SourcesConfig } from "./config.js";
+
+export interface SessionManagerLike {
+  getEntries(): readonly ProjectionEntry[];
+  getBranch(): readonly ProjectionEntry[];
+  getLeafId(): string | null;
+  getSessionId(): string;
+}
+
+export interface UiLike {
+  setWidget(key: string, content: string[] | undefined): void;
+  notify(message: string, level: "info" | "warning" | "error"): void;
+}
+
+export interface SessionContextLike {
+  cwd: string;
+  mode: "tui" | "rpc" | "json" | "print";
+  sessionManager: SessionManagerLike;
+  ui: UiLike;
+}
+
+export interface ToolCallLike {
+  toolName: string;
+  toolCallId: string;
+  input: unknown;
+}
+
+export interface ToolResultLike extends ToolCallLike {
+  content: unknown;
+  details: unknown;
+  isError: boolean;
+}
+
+export interface TurnEndLike {
+  outcome?: string;
+  messageEntryId: string;
+  toolResultEntryIds: readonly string[];
+  message?: { role?: unknown; content?: unknown };
+  toolResults: readonly { toolCallId: string }[];
+}
+
+export interface Diagnostics {
+  invalidDetails: number;
+  duplicateNamespace: number;
+  adapterErrors: number;
+}
+
+export interface HudModel {
+  counts: SourceCounts;
+  text?: string;
+}
+
+export const HUD_KEY = SOURCE_NAMESPACE;
+
+export function formatHud(counts: SourceCounts): string {
+  const parts = [`Sources (${counts.total})`];
+  if (counts.accessed > 0) parts.push(`${counts.accessed} accessed`);
+  if (counts.cited > 0) parts.push(`${counts.cited} linked`);
+  return parts.join(" · ");
+}
+
+export class SourcesController {
+  readonly config: SourcesConfig;
+  private generation = 0;
+  private state: SourcesState = emptySourcesState();
+  private leafId: string | null = null;
+  private sessionId = "";
+  private lastProjectedEntryId: string | undefined;
+  private pendingReads = new Map<string, ReadBinding>();
+  private pendingObservations = new Map<string, SourceObservationV1[]>();
+  private assistantLinks:
+    | ((content: unknown, options: AssistantLinkOptions) => Observation[])
+    | undefined;
+  private hudVisible = false;
+  private notifiedConfigError = false;
+  readonly diagnostics: Diagnostics = { invalidDetails: 0, duplicateNamespace: 0, adapterErrors: 0 };
+
+  constructor(config: SourcesConfig) {
+    this.config = config;
+  }
+
+  getGeneration(): number {
+    return this.generation;
+  }
+
+  getState(): SourcesState {
+    return this.state;
+  }
+
+  getCounts(): SourceCounts {
+    return countSources(this.state);
+  }
+
+  getSessionId(): string {
+    return this.sessionId;
+  }
+
+  getHudModel(): HudModel {
+    const counts = this.getCounts();
+    if (!this.config.hud || counts.total === 0) return { counts };
+    if (!this.config.includeDiscovered && counts.accessed === 0 && counts.cited === 0) return { counts };
+    return { counts, text: formatHud(counts) };
+  }
+
+  noteConfigError(ctx: SessionContextLike, message: string): void {
+    if (this.notifiedConfigError) return;
+    this.notifiedConfigError = true;
+    if (ctx.mode === "tui" || ctx.mode === "rpc") ctx.ui.notify(message, "warning");
+  }
+
+  private async loadAssistantLinks(): Promise<(content: unknown, options: AssistantLinkOptions) => Observation[]> {
+    if (!this.assistantLinks) {
+      const module = await import("../adapters/assistant.js");
+      this.assistantLinks = module.extractAssistantLinks;
+    }
+    return this.assistantLinks;
+  }
+
+  private hasAssistantText(entries: readonly ProjectionEntry[]): boolean {
+    return entries.some((entry) => {
+      if (entry.type !== "message" || !isPlainRecord(entry.message)) return false;
+      return entry.message.role === "assistant";
+    });
+  }
+
+  private async applyAssistantLinks(entries: readonly ProjectionEntry[]): Promise<void> {
+    if (!this.hasAssistantText(entries)) return;
+    const extract = await this.loadAssistantLinks();
+    for (const entry of entries) {
+      if (entry.type !== "message" || !isPlainRecord(entry.message)) continue;
+      if (entry.message.role !== "assistant") continue;
+      if (entry.message.stopReason === "aborted" || entry.message.stopReason === "error") continue;
+      for (const observation of extract(entry.message.content, {
+        maxLinks: LIMITS.linksPerMessage,
+        ...(this.config.allowPrivateHosts === undefined ? {} : { allowPrivateHosts: this.config.allowPrivateHosts }),
+      })) {
+        applyObservation(this.state, observation, { entryId: entry.id, maxSources: this.config.maxSources });
+      }
+    }
+  }
+
+  async onSessionStart(ctx: SessionContextLike): Promise<void> {
+    this.generation += 1;
+    this.state = emptySourcesState();
+    this.pendingReads.clear();
+    this.pendingObservations.clear();
+    this.lastProjectedEntryId = undefined;
+    this.leafId = null;
+    this.sessionId = ctx.sessionManager.getSessionId();
+    await this.refresh(ctx);
+  }
+
+  onSessionShutdown(ctx: SessionContextLike): void {
+    this.generation += 1;
+    this.pendingReads.clear();
+    this.pendingObservations.clear();
+    this.state = emptySourcesState();
+    this.lastProjectedEntryId = undefined;
+    this.leafId = null;
+    this.clearHud(ctx);
+  }
+
+  async refresh(ctx: SessionContextLike): Promise<ProjectionResult> {
+    const branch = ctx.sessionManager.getBranch();
+    const leafId = ctx.sessionManager.getLeafId();
+    const result = projectBranch(branch, this.state, {
+      leafId,
+      ...(this.lastProjectedEntryId === undefined ? {} : { lastProjectedEntryId: this.lastProjectedEntryId }),
+      maxSources: this.config.maxSources,
+      allowPrivateHosts: this.config.allowPrivateHosts,
+    });
+    if (result.mode !== "unchanged" || result.leafId !== this.leafId) {
+      this.state = result.state;
+      if (result.projectedEntryIds.length > 0) {
+        const projected = new Set(result.projectedEntryIds);
+        await this.applyAssistantLinks(branch.filter((entry) => projected.has(entry.id)));
+      }
+      this.leafId = result.leafId;
+      this.lastProjectedEntryId = result.leafId ?? undefined;
+      this.updateHud(ctx);
+    }
+    return result;
+  }
+
+  onToolCall(event: ToolCallLike, ctx: SessionContextLike): void {
+    if (event.toolName !== "read") return;
+    this.pendingReads.delete(event.toolCallId);
+    if (!this.config.enabled || !this.config.adapters.document) return;
+    const input = isPlainRecord(event.input) ? event.input : {};
+    const result = createReadBinding(input.path, ctx.cwd);
+    if (result.ok) this.pendingReads.set(event.toolCallId, result.binding);
+  }
+
+  onToolResult(event: ToolResultLike): { details: unknown } | undefined {
+    let observations: SourceObservationV1[] = [];
+    try {
+      observations = this.observationsFor(event);
+    } catch {
+      this.diagnostics.adapterErrors += 1;
+      return undefined;
+    } finally {
+      this.pendingReads.delete(event.toolCallId);
+    }
+    if (observations.length === 0) return undefined;
+    const { envelope } = buildEnvelope(observations);
+    this.pendingObservations.set(event.toolCallId, envelope.observations);
+    if (envelope.observations.length === 0) return undefined;
+
+    const existing = event.details;
+    if (existing === undefined) {
+      return { details: { [SOURCE_NAMESPACE]: envelope } };
+    }
+    if (!isPlainRecord(existing)) {
+      this.diagnostics.invalidDetails += 1;
+      return undefined;
+    }
+    if (SOURCE_NAMESPACE in existing) {
+      this.diagnostics.duplicateNamespace += 1;
+      return undefined;
+    }
+    return { details: { ...existing, [SOURCE_NAMESPACE]: envelope } };
+  }
+
+  /**
+   * 正常追加只处理本 turn 的已提交条目，避免每轮扫描整条分支。
+   * 分支跳转、fork、压缩与恢复仍走 refresh 的完整重建。
+   */
+  async onTurnEnd(event: TurnEndLike, ctx: SessionContextLike): Promise<void> {
+    try {
+      for (let index = 0; index < event.toolResults.length; index += 1) {
+        const toolResult = event.toolResults[index];
+        const entryId = event.toolResultEntryIds[index];
+        if (!toolResult || entryId === undefined) continue;
+        const observations = this.pendingObservations.get(toolResult.toolCallId);
+        if (!observations) continue;
+        for (const observation of observations) {
+          applyObservation(this.state, observation, {
+            entryId,
+            maxSources: this.config.maxSources,
+          });
+        }
+      }
+      if (event.message?.role === "assistant" && event.outcome === "completed") {
+        const extract = await this.loadAssistantLinks();
+        for (const observation of extract(event.message.content, {
+          maxLinks: LIMITS.linksPerMessage,
+          allowPrivateHosts: this.config.allowPrivateHosts,
+        })) {
+          applyObservation(this.state, observation, {
+            entryId: event.messageEntryId,
+            maxSources: this.config.maxSources,
+          });
+        }
+      }
+      this.pendingObservations.clear();
+      this.leafId = ctx.sessionManager.getLeafId();
+      this.lastProjectedEntryId = this.leafId ?? event.messageEntryId;
+      this.updateHud(ctx);
+    } catch {
+      this.diagnostics.adapterErrors += 1;
+      this.pendingObservations.clear();
+      await this.refresh(ctx);
+    }
+  }
+
+  private observationsFor(event: ToolResultLike): SourceObservationV1[] {
+    if (!this.config.enabled || event.isError) return [];
+    const input = isPlainRecord(event.input) ? event.input : {};
+    if (event.toolName === "read" && this.config.adapters.document) {
+      const binding = this.pendingReads.get(event.toolCallId);
+      if (binding && confirmReadBinding(binding)) {
+        return [
+          documentObservation(binding, {
+            offset: input.offset,
+            limit: input.limit,
+          }),
+        ];
+      }
+      return [];
+    }
+    if (event.toolName === "bash" && this.config.adapters.surf) {
+      const command = parseSurfCommand(input.command);
+      if (!command) return [];
+      const observation = extractSurfObservation(command, event.content);
+      if (!observation) return [];
+      if (this.isDenied(observation.uri)) return [];
+      return [observation];
+    }
+    return [];
+  }
+
+  private isDenied(uri: string): boolean {
+    if (this.config.denyHosts.length === 0) return false;
+    try {
+      const host = new URL(uri).hostname.toLowerCase();
+      return this.config.denyHosts.some((denied) => {
+        const normalized = denied.toLowerCase();
+        return host === normalized || host.endsWith(`.${normalized}`);
+      });
+    } catch {
+      return true;
+    }
+  }
+
+  private updateHud(ctx: SessionContextLike): void {
+    if (ctx.mode !== "tui") return;
+    const model = this.getHudModel();
+    if (model.text === undefined) {
+      this.clearHud(ctx);
+      return;
+    }
+    ctx.ui.setWidget(HUD_KEY, [model.text]);
+    this.hudVisible = true;
+  }
+
+  private clearHud(ctx: SessionContextLike): void {
+    if (ctx.mode !== "tui" || !this.hudVisible) return;
+    ctx.ui.setWidget(HUD_KEY, undefined);
+    this.hudVisible = false;
+  }
+}

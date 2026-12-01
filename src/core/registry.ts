@@ -1,0 +1,95 @@
+import {
+  LIMITS,
+  type EvidenceKind,
+  type SourceEnvelopeV1,
+  type SourceObservationV1,
+  type SourceRecord,
+  type SourcesState,
+  sourceId,
+} from "./types.js";
+
+export interface ObservationContext {
+  entryId: string;
+  maxSources?: number;
+}
+
+function mergeLocators(existing: readonly string[], locator: string | undefined): readonly string[] {
+  if (locator === undefined) return existing;
+  if (existing.includes(locator)) return existing;
+  if (existing.length >= LIMITS.locatorsPerSource) return existing;
+  return [...existing, locator];
+}
+
+function mergeEvidence(existing: ReadonlySet<EvidenceKind>, next: EvidenceKind): ReadonlySet<EvidenceKind> {
+  if (existing.has(next)) return existing;
+  const merged = new Set(existing);
+  merged.add(next);
+  return merged;
+}
+
+/**
+ * 确定性 reducer：来源按首次入表顺序稳定保留；满额后已有记录仍可更新。
+ * 必须按 persisted entry 的祖先到后代顺序调用。
+ */
+export function applyObservation(
+  state: SourcesState,
+  observation: SourceObservationV1,
+  context: ObservationContext,
+): SourcesState {
+  const id = sourceId(observation.kind, observation.uri, observation.revision);
+  const records = state.records as Map<string, SourceRecord>;
+  const existing = records.get(id);
+  if (existing) {
+    records.set(id, {
+      ...existing,
+      evidence: mergeEvidence(existing.evidence, observation.evidence),
+      locators: mergeLocators(existing.locators, observation.locator),
+      observationCount: existing.observationCount + 1,
+      lastEntryId: context.entryId,
+      ...(existing.title === undefined && observation.title !== undefined ? { title: observation.title } : {}),
+      ...(existing.revision === undefined && observation.revision !== undefined
+        ? { revision: observation.revision }
+        : {}),
+    });
+    return state;
+  }
+  const maxSources = context.maxSources ?? LIMITS.maxSources;
+  if (records.size >= maxSources) {
+    state.skippedObservations += 1;
+    return state;
+  }
+  const record: SourceRecord = {
+    id,
+    kind: observation.kind,
+    uri: observation.uri,
+    evidence: new Set([observation.evidence]),
+    firstEntryId: context.entryId,
+    lastEntryId: context.entryId,
+    locators: observation.locator === undefined ? [] : [observation.locator],
+    observationCount: 1,
+    ...(observation.title === undefined ? {} : { title: observation.title }),
+    ...(observation.revision === undefined ? {} : { revision: observation.revision }),
+  };
+  records.set(id, record);
+  return state;
+}
+
+export function applyEnvelope(
+  state: SourcesState,
+  envelope: SourceEnvelopeV1,
+  context: ObservationContext,
+): SourcesState {
+  if (envelope.omitted !== undefined) state.omittedObservations += envelope.omitted;
+  for (const observation of envelope.observations) {
+    applyObservation(state, observation, context);
+  }
+  return state;
+}
+
+/** recent-first，稳定 tie-break id。 */
+export function sortedRecords(state: SourcesState): readonly SourceRecord[] {
+  return [...state.records.values()].sort((left, right) => {
+    if (left.lastEntryId !== right.lastEntryId) return left.lastEntryId < right.lastEntryId ? 1 : -1;
+    return left.id.localeCompare(right.id);
+  });
+}
