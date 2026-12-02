@@ -11,9 +11,6 @@ importers:
       '@jackice/pi-ui':
         specifier: ^0.9.1
         version: 0.9.3
-      '@types/mdast':
-        specifier: ^4.0.4
-        version: 4.0.4
       mdast-util-from-markdown:
         specifier: ^2.1.0
         version: 2.1.0
@@ -24,6 +21,9 @@ importers:
       '@earendil-works/pi-tui':
         specifier: 1.7.0
         version: 1.7.0
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
