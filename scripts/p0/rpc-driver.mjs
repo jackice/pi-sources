@@ -147,6 +147,7 @@ async function main() {
       await client.promptAndWait(`Follow-up ${index}`, undefined, 60_000);
     }
     let entries = (await client.getEntries()).entries;
+    const originalSessionFile = (await client.getState()).sessionFile;
     report.steps.push({ step: "initial", leafId: (await client.getEntries()).leafId, entries: entries.length });
 
     const toolResults = toolEntries(entries);
@@ -208,6 +209,22 @@ async function main() {
       surfDetails: compactToolResults.find((entry) => entry.id === surfResult.id)?.message?.details,
     });
 
+    const compactUser = afterCompact.entries
+      .filter((entry) => entry.type === "message" && entry.message?.role === "user")
+      .at(-1);
+    if (compactUser) {
+      const forkedAfterCompact = await client.fork(compactUser.id);
+      const forkEntries = await client.getEntries();
+      const forkChain = chainOf(forkEntries.entries, forkEntries.leafId);
+      report.steps.push({
+        step: "forkAfterCompact",
+        cancelled: forkedAfterCompact.cancelled,
+        entries: forkEntries.entries.length,
+        hasRead: forkChain.some((entry) => entry.id === readResult.id),
+        hasSurf: forkChain.some((entry) => entry.id === surfResult.id),
+      });
+    }
+      if (originalSessionFile) await client.switchSession(originalSessionFile);
     const forkTarget = branchA.entries.find((entry) => entry.type === "message" && entry.message?.role === "user");
     if (forkTarget) {
       const forked = await client.fork(forkTarget.id);

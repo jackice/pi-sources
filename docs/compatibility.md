@@ -48,6 +48,10 @@ BLOCKED in `docs/acceptance.md`.
 
 ## Residual limits
 
+`fork` after compaction copies only the post-compaction retained chain. Envelopes in summarized
+history (before `firstKeptEntryId`) are not present in the forked session; A16 records this as a
+host limitation, not a supported recovery.
+
 Local read binding validates the target before execution and rechecks inode/size/mtime after the
 read. It cannot observe the exact descriptor Pi opened, so a same-inode swap inside that window is
 not detected; A06 stays PARTIAL.

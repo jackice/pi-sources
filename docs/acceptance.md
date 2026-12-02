@@ -23,7 +23,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A13 | PASS | `.p0/rpc/rpc-report.json` | branch B `hasSurf=false`, branch A `hasSurf=true`, shared read kept |
 | A14 | PARTIAL | `.p0/rpc/rpc-report.json` | fork at first user message: 3 entries, no Surf; only one fork direction asserted |
 | A15 | PASS | `docs/evidence/parallel-order.txt` | small read completed first; persisted entries stayed in assistant source order with matching toolCallIds |
-| A16 | PARTIAL | `.p0/rpc/rpc-report.json` | manual compact keeps both details; post-compaction restart/fork not asserted |
+| A16 | PARTIAL | `docs/evidence/rpc-report.json`, `docs/evidence/tui-compact-resume.txt`, `docs/evidence/fork-after-compact.txt` | manual compaction keeps both envelopes and resume rebuilds 3 sources; fork after compaction copies only post-compaction retained entries and loses the pre-compaction Surf envelope. Host limitation blocks the “fork keeps old sources” claim. |
 | A17 | PASS | `docs/evidence/abort-report.json`, `docs/evidence/bad-envelope.txt`, `docs/evidence/bad-envelope-events.txt` | abort keeps committed read envelope, aborted assistant not cited; unknown envelope version skips without crash |
 | A18 | BLOCKED | — | no web-search tool on Pi 1.7.0 |
 | A19 | BLOCKED | — | no web fetch/read tool on Pi 1.7.0 |
@@ -59,7 +59,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A49 | PARTIAL | `pnpm pack` output | tarball manifest inspected; install against multiple endpoints not run |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
-| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and unverified multi-endpoint install |
+| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20, A16 fork-after-compaction loss, and unverified multi-endpoint install |
 
 MVP release is not claimed. Web search/fetch and GitHub remain BLOCKED by the user-approved
 Pi-only scope; TUI interaction cases need a real PTY run before any stable release.

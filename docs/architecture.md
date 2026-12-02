@@ -33,8 +33,10 @@ persisted assistant text. No second persistent copy is written.
 **ADR-003 — no private session access.** Only public extension/session APIs are used. Session
 JSONL is never rewritten.
 
-**ADR-004 — compaction keeps raw entries.** Projection reads the raw branch, not only the
-compacted model context. A16 verified the original envelopes survive manual compaction.
+**ADR-004 — compaction keeps raw entries on the same branch.** Projection reads the raw branch,
+not only the compacted model context. Manual compaction and resume keep old envelopes, but a fork
+after compaction copies only the retained post-compaction chain; pre-compaction sources are lost.
+That host limitation is recorded as A16 PARTIAL and blocks a stable claim.
 
 ## Data contract
 
