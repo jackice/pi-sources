@@ -129,6 +129,44 @@ describe("评审回归", () => {
     expect(controller.getState().records.size).toBe(0);
   });
 
+  it("denyHosts 对尾部点 FQDN 同样生效", async () => {
+    const controller = new SourcesController({ ...DEFAULT_CONFIG, denyHosts: ["internal.example"] });
+    const ctx = context();
+    await controller.onSessionStart(ctx);
+    await controller.onTurnEnd(
+      {
+        outcome: "completed",
+        messageEntryId: "a1",
+        toolResultEntryIds: [],
+        message: { role: "assistant", content: [{ type: "text", text: "[x](https://internal.example./secret)" }] },
+        toolResults: [],
+      },
+      ctx,
+    );
+    expect(controller.getState().records.size).toBe(0);
+  });
+
+  it("存在未覆盖的 pending observation 时不重复计数", async () => {
+    const controller = new SourcesController(DEFAULT_CONFIG);
+    const ctx = context();
+    await controller.onSessionStart(ctx);
+    controller.onToolResult(surfResult("https://example.com/a"));
+    const nested = surfResult("https://example.com/b");
+    controller.onToolResult({ ...nested, toolCallId: "nested" });
+    await controller.onTurnEnd(
+      {
+        outcome: "completed",
+        messageEntryId: "a1",
+        toolResultEntryIds: ["tool-1"],
+        message: { role: "assistant", content: [] },
+        toolResults: [{ toolCallId: "b1" }],
+      },
+      ctx,
+    );
+    const record = [...controller.getState().records.values()].find((item) => item.uri === "https://example.com/a");
+    expect(record?.observationCount ?? 0).toBeLessThanOrEqual(1);
+  });
+
   it("fragment 内的查询参数与 localhost./IPv6 映射同样拒绝", () => {
     expect(normalizeHttpUri("https://app.example.com/#/callback?access_token=SECRET").ok).toBe(false);
     expect(normalizeHttpUri("https://example.com/page#foo?token=SECRET").ok).toBe(false);
@@ -156,8 +194,8 @@ describe("评审回归", () => {
     let state = emptySourcesState();
     const obs = (uri: string): SourceObservationV1 => ({ kind: "web", uri, evidence: "accessed", adapter: "x" });
     state = applyObservation(state, obs("https://example.com/a"), { entryId: "zz" });
-    state = applyObservation(state, obs("https://example.com/b"), { entryId: "aa" });
-    state = applyObservation(state, obs("https://example.com/a"), { entryId: "mm" });
+    state = applyObservation(state, obs("https://example.com/b"), { entryId: "ab" });
+    state = applyObservation(state, obs("https://example.com/a"), { entryId: "a0" });
     expect(sortedRecords(state).map((record) => record.uri)).toEqual([
       "https://example.com/a",
       "https://example.com/b",

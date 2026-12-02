@@ -9,7 +9,7 @@ Verified: 2026-12-01 on macOS 25.6.0 (arm64).
 | Pi SDK/TUI (`@earendil-works/pi-coding-agent`, `pi-tui`) | `^1.7.0` | 1.7.0 | Peer dependencies; only the current 1.x endpoint exists locally |
 | `@jackice/pi-ui` | `^0.9.3` | 0.9.3 | Regular dependency, used for rendering/sanitize |
 | Node.js | `>=22.19.0` | 25.9.0 | Pi's own engine floor |
-| Surf CLI | not a package peer | 2.20.0 | Required only for the Surf adapter |
+| Surf CLI | not a package peer | 2.20.0 | Required only for the Surf adapter; Chrome + Surf extension must be running (`surf doctor` OK) |
 | OS | macOS primary, Linux for CLI actions | macOS 25.6.0 | Windows open action is copy-only |
 
 Ranges are declared, but only the single 1.7.0 / 0.9.3 endpoint is verified; §8.1 four-combination

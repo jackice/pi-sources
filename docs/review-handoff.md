@@ -29,7 +29,7 @@ only; web search/fetch and GitHub are BLOCKED because the host has no such tools
   dev/ino/size/mtime, and rejects symlink/outside/secret/non-Markdown paths. Assistant citations use
   a Markdown AST and ignore code.
 - Lazy module loading keeps print-mode cold start cheap; TUI registers `/sources` and HUD only.
-- 58 unit/security tests, real RPC integration, dual middleware-order compatibility, benchmarks.
+- 60 unit/security tests, real RPC integration, dual middleware-order compatibility, benchmarks.
 
 Known gaps: no real PTY/TUI interaction test, no Windows action test, web/GitHub adapters intentionally
 absent, A51 itself was pending before this review.
@@ -48,5 +48,16 @@ absent, A51 itself was pending before this review.
   both envelopes; fork excludes later entries
 - `pnpm pack` — 68 files, includes `dist/index.js`, bin, docs
 
-Remaining risks: TUI overlay driven manually in tmux (HUD, panel, search, Esc, resume); A06 not re-run as a real out-of-cwd Pi read; A21
-only wrapper-level; A27 GitHub-specific cases blocked; heap projection number is GC-noisy.
+Remaining risks: A06 not re-run as a real out-of-cwd Pi read; A21 only wrapper-level; A27
+GitHub-specific cases blocked; Windows actions unverified; multi-endpoint install unverified.
+
+## Review outcome
+
+- Initial independent review: 1 blocker (Surf URL not normalized) + 1 high (turn_end index
+  misattribution), plus mediums (phantom observation, fragment tokens, private-host forms,
+  denyHosts scope, RPC notify, random-ID ordering, newline injection, readiness unknown,
+  request-derived locator). All fixed in `49f6392` with regression tests.
+- Focused re-review: 0 blocker/high; 2 newly introduced mediums (denyHosts FQDN trailing dot,
+  fallback double-count) and one vacuous ordering test fixed in the follow-up commit. Wrapper
+  fe80/fc00/100.64 parity also fixed.
+- A51 can be recorded PASS.

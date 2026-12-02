@@ -251,6 +251,14 @@ export class SourcesController {
         await this.refresh(ctx);
         return;
       }
+      const covered = [...this.pendingObservations.keys()].every((id) =>
+        event.toolResults.some((result) => result.toolCallId === id),
+      );
+      if (!covered) {
+        this.pendingObservations.clear();
+        await this.refresh(ctx);
+        return;
+      }
       const pending = new Map(this.pendingObservations);
       for (let index = 0; index < event.toolResults.length; index += 1) {
         const toolResult = event.toolResults[index];
@@ -332,7 +340,7 @@ export class SourcesController {
   private isDenied(uri: string): boolean {
     if (this.config.denyHosts.length === 0) return false;
     try {
-      const host = new URL(uri).hostname.toLowerCase();
+      const host = new URL(uri).hostname.toLowerCase().replace(/\.$/, "");
       return this.config.denyHosts.some((denied) => {
         const normalized = denied.toLowerCase();
         return host === normalized || host.endsWith(`.${normalized}`);
