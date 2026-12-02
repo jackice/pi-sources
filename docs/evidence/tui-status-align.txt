@@ -1,0 +1,40 @@
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist, provider.ts
+
+
+ Collect sources
+
+
+
+ read docs/notes.md
+                    ╭─ Session Sources ──────────────────────────────────────────────────────── 3 ─╮
+                    │[All]  Accessed  Linked  Discovered                                           │
+                    │Search:                                                                       │
+ $ PI_SOURCES_ALLOW_│› GitHub pi-sources                                                     Linked│ces-surf.mjs read
+ http://127.0.0.1:87│  Web    Pi Sources Test Page                                         Accessed│
+                    │  Docs   notes.md                                                     Accessed│
+ {"piSourcesSurf":1,│                                                                              │"content":"Sources
+ Fixture\n\nHello fr│URL: https://github.com/jackice/pi-sources                                    │
+ charlie.\n\nOther",│Kind: GitHub  Evidence: linked  Observations: 1                               │
+                    │↑↓ select · Tab filter · / search · Enter open · y copy · Esc close           │
+ Took 1.6s          ╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+ 我读取了本地文档与 Surf 页面。
+
+ - 文档链接：notes
+ - 代码链接：pi-sources
+
+ 完成。
+
+ Sources (3) · 2 accessed · 2 linked
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/work (develop)
+9.4%/16k (auto)                                                                                                     fake

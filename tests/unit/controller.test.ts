@@ -216,6 +216,7 @@ describe("控制器", () => {
     await controller.onSessionStart(ctx);
     expect(ctx.widgets.get("pi-sources")).toEqual([formatHud(controller.getCounts())]);
     expect(formatHud({ total: 8, accessed: 5, cited: 3, discovered: 0 })).toBe("Sources (8) · 5 accessed · 3 linked");
+    expect(formatHud({ total: 2, accessed: 2, cited: 0, discovered: 0 })).toBe("Sources (2) · 2 accessed · 0 linked");
   });
 
   it("A33: 仅有 discovered 时 HUD 隐藏，面板仍可查看", async () => {

@@ -70,10 +70,7 @@ export interface HudModel {
 export const HUD_KEY = SOURCE_NAMESPACE;
 
 export function formatHud(counts: SourceCounts): string {
-  const parts = [`Sources (${counts.total})`];
-  if (counts.accessed > 0) parts.push(`${counts.accessed} accessed`);
-  if (counts.cited > 0) parts.push(`${counts.cited} linked`);
-  return parts.join(" · ");
+  return `Sources (${counts.total}) · ${counts.accessed} accessed · ${counts.cited} linked`;
 }
 
 export class SourcesController {

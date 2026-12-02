@@ -55,6 +55,34 @@ describe("A33/A35/A37: 面板渲染", () => {
     }
   });
 
+  it("本地文档行显示文件名而不是完整 URI", () => {
+    const doc = record({ id: "d", kind: "document", uri: "file:///Users/me/docs/reference.md" });
+    const lines = renderPanel({
+      records: [doc],
+      state: state([doc]),
+      width: 80,
+      filter: "all",
+      query: "",
+      selected: 0,
+      page: 0,
+    });
+    expect(lines.some((line) => line.includes("reference.md") && !line.includes("file:///"))).toBe(true);
+  });
+
+  it("来源状态右对齐到内容右边框", () => {
+    const lines = renderPanel({
+      records: [record({ id: "a", title: "short" })],
+      state: state([record({ id: "a", title: "short" })]),
+      width: 80,
+      filter: "all",
+      query: "",
+      selected: 0,
+      page: 0,
+    });
+    const row = lines.find((line) => line.includes("short"));
+    expect(row?.endsWith("Accessed│")).toBe(true);
+  });
+
   it("顶部边框与内容右边框对齐", () => {
     const lines = renderPanel({
       records: [record({ id: "a" })],

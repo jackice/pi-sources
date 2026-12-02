@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — sources panel alignment
+
+- Right-align the status column so `Accessed`/`Linked` sit against the panel border.
+- Show compact row labels: document basename, GitHub path, or host+path instead of full URI.
+- HUD now always renders `N accessed · M linked`, including zero counts, matching the design.
+
 ## 0.1.2 — UI border fix
 
 - Fix the `/sources` overlay top border being two columns shorter than the content, which left

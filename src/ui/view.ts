@@ -39,6 +39,22 @@ export function filterSources(
   });
 }
 
+/** 行内只显示简短标签；完整 URI 保留在详情与复制/打开动作中。 */
+export function sourceLabel(record: SourceRecord): string {
+  if (record.title !== undefined) return record.title;
+  try {
+    const url = new URL(record.uri);
+    if (url.protocol === "file:") {
+      const name = decodeURIComponent(url.pathname).split("/").filter(Boolean).at(-1);
+      return name ?? record.uri;
+    }
+    if (record.kind === "github") return url.pathname.replace(/^\//, "") || url.hostname;
+    return `${url.hostname}${url.pathname}`;
+  } catch {
+    return record.uri;
+  }
+}
+
 export function primaryStatus(record: SourceRecord): string {
   if (record.evidence.has("accessed")) return "Accessed";
   if (record.evidence.has("cited")) return "Linked";
@@ -109,11 +125,13 @@ export function renderPanel(options: PanelOptions): string[] {
     const absolute = options.page * pageSize + index;
     const marker = absolute === options.selected ? "›" : " ";
     const kind = showKind ? `${KIND_LABELS[record.kind] ?? record.kind}`.padEnd(7) : "";
-    const title = record.title ?? record.uri;
+    const title = sourceLabel(record);
     const status = primaryStatus(record);
     const statusWidth = width >= 20 ? status.length + 1 : 0;
     const titleWidth = Math.max(4, width - 2 - 2 - kind.length - statusWidth);
-    const row = `${marker} ${kind}${truncate(sanitizeText(title), titleWidth)}${" ".repeat(Math.max(1, statusWidth - status.length))}${width >= 20 ? status : ""}`;
+    const titleCell = fitLine(truncate(sanitizeText(title), titleWidth), titleWidth);
+    const statusCell = width >= 20 ? ` ${status}` : "";
+    const row = `${marker} ${kind}${titleCell}${statusCell}`;
     lines.push(innerLine(paint(row), width));
   }
 
