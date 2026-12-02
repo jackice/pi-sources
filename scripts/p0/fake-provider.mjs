@@ -146,6 +146,23 @@ function decide(body) {
     }
     return { kind: "text", text: "Parallel reads complete." };
   }
+  if (scenario === "large-surf") {
+    if (!calledTools.includes("bash")) {
+      return {
+        kind: "tools",
+        calls: [
+          {
+            id: "call_large_1",
+            name: "bash",
+            args: {
+              command: `PI_SOURCES_ALLOW_LOOPBACK=1 node ${wrapperPath} read ${surfUrl}large.html --session ${surfSession}`,
+            },
+          },
+        ],
+      };
+    }
+    return { kind: "text", text: "Large read complete." };
+  }
   if (scenario === "locate") {
     if (!calledTools.includes("bash")) {
       return {

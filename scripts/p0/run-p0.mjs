@@ -91,6 +91,11 @@ function parseArgs(argv) {
 function staticServer() {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/large.html") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(`<title>Large Fixture</title><p>${"large page content ".repeat(20000)}</p>`);
+      return;
+    }
     const path = url.pathname === "/" ? "/index.html" : url.pathname;
     if (path.includes("..")) {
       res.writeHead(400);

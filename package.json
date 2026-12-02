@@ -43,7 +43,7 @@
     "bench:startup": "node scripts/p0/bench-startup.mjs"
   },
   "dependencies": {
-    "@jackice/pi-ui": "^0.9.3",
+    "@jackice/pi-ui": "^0.9.1",
     "@types/mdast": "^4.0.4",
     "mdast-util-from-markdown": "^2.1.0"
   },

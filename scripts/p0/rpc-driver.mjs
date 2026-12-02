@@ -160,6 +160,29 @@ async function main() {
     const finalAssistant = assistantIds.at(-1);
     if (!readResult || !surfResult || !beforeSurf || !finalAssistant) throw new Error("missing initial entries");
 
+    const sourceUser = entries
+      .filter((entry) => entry.type === "message" && entry.message?.role === "user")
+      .at(-1);
+    if (sourceUser && originalSessionFile) {
+      const originalCount = entries.length;
+      const forked = await client.fork(sourceUser.id);
+      const inherited = chainOf((await client.getEntries()).entries, (await client.getEntries()).leafId);
+      await client.promptAndWait("Fork follow-up", undefined, 60_000);
+      const inFork = await client.getEntries();
+      await client.switchSession(originalSessionFile);
+      const restored = await client.getEntries();
+      report.steps.push({
+        step: "forkIndependent",
+        cancelled: forked.cancelled,
+        inheritedRead: inherited.some((entry) => entry.id === readResult.id),
+        inheritedSurf: inherited.some((entry) => entry.id === surfResult.id),
+        forkEntries: inFork.entries.length,
+        originalEntriesBefore: originalCount,
+        originalEntriesAfter: restored.entries.length,
+        originalLeaf: restored.leafId,
+      });
+    }
+
     await client.prompt(`/p0-navigate ${beforeSurf}`);
     const atTarget = await client.getEntries();
     report.steps.push({

@@ -21,7 +21,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A11 | PASS | `docs/evidence/tui-resume.txt`, `docs/evidence/resume-hash.txt` | session file hash/line count unchanged across resume; HUD rebuilt |
 | A12 | PASS | `docs/evidence/reload-events.txt`, `docs/evidence/tui-coexist-after-reload.txt` | real `/reload` fires `session_start reason=reload`, rebuilds HUD from the branch |
 | A13 | PASS | `.p0/rpc/rpc-report.json` | branch B `hasSurf=false`, branch A `hasSurf=true`, shared read kept |
-| A14 | PARTIAL | `.p0/rpc/rpc-report.json` | fork at first user message: 3 entries, no Surf; only one fork direction asserted |
+| A14 | PASS | `docs/evidence/rpc-report.json` | fork after sources inherits read+Surf, fork advances independently, original stays 15 entries with unchanged leaf |
 | A15 | PASS | `docs/evidence/parallel-order.txt` | small read completed first; persisted entries stayed in assistant source order with matching toolCallIds |
 | A16 | PARTIAL | `docs/evidence/rpc-report.json`, `docs/evidence/tui-compact-resume.txt`, `docs/evidence/fork-after-compact.txt` | manual compaction keeps both envelopes and resume rebuilds 3 sources; fork after compaction copies only post-compaction retained entries and loses the pre-compaction Surf envelope. Host limitation blocks the “fork keeps old sources” claim. |
 | A17 | PASS | `docs/evidence/abort-report.json`, `docs/evidence/bad-envelope.txt`, `docs/evidence/bad-envelope-events.txt` | abort keeps committed read envelope, aborted assistant not cited; unknown envelope version skips without crash |
@@ -31,7 +31,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A21 | PASS | `docs/evidence/locate.txt` | `pi-sources-surf locate` driven through Pi produced a `discovered` observation |
 | A22 | PASS | `docs/evidence/rpc-report.json`, `.p0/compat*` | wrapper URL/content in one read, both middleware orders |
 | A23 | PASS | `tests/unit/surf.test.ts`, `docs/evidence/surf-error.txt` | login/challenge/empty/soft-fail synthetic cases and a live connection-error read are rejected |
-| A24 | PARTIAL | `tests/unit/surf.test.ts`, `docs/evidence/surf-sessions.txt` | two named sessions keep distinct URLs/titles; complex shell rejected; host truncation not exercised |
+| A24 | PASS | `docs/evidence/surf-sessions.txt`, `docs/evidence/host-truncation.txt` | two sessions keep distinct URLs/titles; complex shell rejected; oversized page fails closed without an envelope |
 | A25 | PASS | `.p0/rpc/rpc-report.json` | real Markdown read, target URI persisted |
 | A26 | PASS | `docs/evidence/security-reads.txt`, `tests/security/bounds.test.ts` | real source read and synthetic dir/secret paths produce no envelope |
 | A27 | PASS | `docs/evidence/tui-compact-resume.txt` | real TUI session shows 3 sources / 2 accessed / 2 linked, i.e. one Surf page merged with its assistant citation; GitHub-specific groups remain blocked |
@@ -56,7 +56,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A46 | PASS | `bench/raw/core.csv` | filter + render P95 0.25 ms |
 | A47 | PASS | `bench/raw/heap.json` | 100 cycles: 0.58 MiB after GC |
 | A48 | PARTIAL | `tests/unit/controller.test.ts` | adapter/namespace failures isolated; persistence failure not injected |
-| A49 | PARTIAL | `pnpm pack` output | tarball manifest inspected; install against multiple endpoints not run |
+| A49 | PARTIAL | `docs/evidence/install-upgrade-uninstall.txt`, `docs/evidence/piui-endpoints.txt` | tarball installs and runs with pi-ui 0.9.1 and 0.9.3; only Pi 1.7.0 endpoint exists locally, four-combination matrix unmet |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
 | A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20, A16 fork-after-compaction loss, and unverified multi-endpoint install |

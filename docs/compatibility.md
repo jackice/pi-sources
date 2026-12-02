@@ -7,13 +7,13 @@ Verified: 2026-12-01 on macOS 25.6.0 (arm64).
 | Component | Declared range | Verified endpoint | Notes |
 |---|---|---|---|
 | Pi SDK/TUI (`@earendil-works/pi-coding-agent`, `pi-tui`) | `^1.7.0` | 1.7.0 | Peer dependencies; only the current 1.x endpoint exists locally |
-| `@jackice/pi-ui` | `^0.9.3` | 0.9.3 | Regular dependency, used for rendering/sanitize |
+| `@jackice/pi-ui` | `^0.9.1` | 0.9.1 and 0.9.3 | Regular dependency, used for rendering/sanitize |
 | Node.js | `>=22.19.0` | 25.9.0 | Pi's own engine floor |
 | Surf CLI | not a package peer | 2.20.0 | Required only for the Surf adapter; Chrome + Surf extension must be running (`surf doctor` OK) |
 | OS | macOS primary, Linux for CLI actions | macOS 25.6.0 | Windows open action is copy-only |
 
-Ranges are declared, but only the single 1.7.0 / 0.9.3 endpoint is verified; §8.1 four-combination
-coverage is not met. `pnpm-lock.yaml` pins the test resolution; the published manifest keeps
+Ranges are declared; pi-ui 0.9.1 and 0.9.3 are verified, but only Pi 1.7.0 exists locally, so §8.1
+four-combination coverage is not met. `pnpm-lock.yaml` pins the test resolution; the published manifest keeps
 semver ranges.
 
 ## Verified host capabilities
