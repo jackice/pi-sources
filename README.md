@@ -5,7 +5,7 @@ No model-facing tool, no extra model request, no background network access.
 
 ## Status
 
-P0/P1 release candidate for the Pi-only profile, verified on Pi 1.6.1/1.7.0 and pi-ui 0.9.1/0.9.3.
+0.1.0 stable release for the Pi-only profile, verified on Pi 1.6.1/1.7.0 and pi-ui 0.9.1/0.9.3.
 Stock Pi has no web-search, fetch or GitHub tool, so those sources are outside the supported
 profile rather than a defect of this extension. See [`docs/acceptance.md`](docs/acceptance.md) for
 the exact matrix. Full v1.2 MVP including those sources is not claimed.
@@ -20,7 +20,7 @@ pi -e ./dist/index.js
 For normal use add the package to Pi's settings:
 
 ```bash
-pi install npm:@jackice/pi-sources@next
+pi install npm:@jackice/pi-sources@stable
 ```
 
 ## What is collected

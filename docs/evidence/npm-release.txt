@@ -1,0 +1,11 @@
+Package: @jackice/pi-sources
+Version: 0.1.0
+Dist-tags:
+  latest: 0.1.0
+  stable: 0.1.0
+  next:   0.1.0
+Registry install smoke:
+  npm install @jackice/pi-sources@next
+  -> @jackice/pi-sources 0.1.0, @jackice/pi-ui 0.9.3
+  -> Pi run persisted read + Surf envelopes
+Git: tag v0.1.0

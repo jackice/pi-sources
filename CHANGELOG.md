@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — first next release
+## 0.1.0 — stable release
 
 - Verified on Pi 1.6.1/1.7.0 and pi-ui 0.9.1/0.9.3.
 - Persisted source envelopes on `toolResult.details["pi-sources"]`, branch-safe projection and
@@ -10,7 +10,7 @@
 - Privacy limits, 16 KiB envelopes, 2000 sources per branch, open/copy actions.
 - Web search, web fetch and GitHub are outside the Pi-only supported profile.
 
-## 0.0.0 — P0 prototype
+## 0.0.0 — P0 prototype (unpublished)
 
 - Persisted source envelopes on `toolResult.details["pi-sources"]` with branch projection.
 - Surf wrapper (`pi-sources-surf`) with URL/title/content attribution and readiness classification.
