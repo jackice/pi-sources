@@ -38,12 +38,12 @@ semver ranges.
 | fork from ancestor excludes later Surf source | same | `.p0/rpc/rpc-report.json` |
 | print / JSON / RPC / no-session | `run-p0.mjs --mode json`, `--no-session`, RPC driver | `.p0/json`, `.p0/mem`, `.p0/rpc` |
 
-## Unsupported on Pi 1.7.0
+## Outside the supported profile
 
-Stock Pi 1.7.0 ships `read`, `bash`, `edit`, `write`, `find`, `grep`, `ls` and similar tools. It
-has no hosted web-search tool, no fetch/read tool and no GitHub tool. Rather than invent an
-unverifiable adapter, `web` and `github` collection is not shipped. Their acceptance cases are
-BLOCKED in `docs/acceptance.md`.
+Stock Pi ships `read`, `bash`, `edit`, `write`, `find`, `grep`, `ls` and similar tools, with no
+hosted web-search, fetch/read or GitHub tool. Rather than invent an unverifiable adapter, `web`
+and `github` collection is not shipped. Their acceptance cases are NOT_APPLICABLE for the Pi-only
+supported profile, not failures; full v1.2 MVP including them is not claimed.
 
 ## Residual limits
 

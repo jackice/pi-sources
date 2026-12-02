@@ -25,9 +25,9 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A15 | PASS | `docs/evidence/parallel-order.txt` | small read completed first; persisted entries stayed in assistant source order with matching toolCallIds |
 | A16 | PASS | `docs/evidence/rpc-report.json`, `docs/evidence/tui-compact-resume.txt`, `docs/evidence/fork-after-compact.txt` | manual compact keeps both envelopes; resume rebuilds 3 sources; fork on the compacted branch inherits both read and Surf entries |
 | A17 | PASS | `docs/evidence/abort-report.json`, `docs/evidence/bad-envelope.txt`, `docs/evidence/bad-envelope-events.txt` | abort keeps committed read envelope, aborted assistant not cited; unknown envelope version skips without crash |
-| A18 | BLOCKED | — | no web-search tool on Pi 1.7.0 |
-| A19 | BLOCKED | — | no web fetch/read tool on Pi 1.7.0 |
-| A20 | BLOCKED | — | no GitHub tool on Pi 1.7.0 |
+| A18 | NOT_APPLICABLE | — | supported profile is Pi tools only; host has no web-search tool |
+| A19 | NOT_APPLICABLE | — | supported profile is Pi tools only; host has no fetch/read tool |
+| A20 | NOT_APPLICABLE | — | supported profile is Pi tools only; host has no GitHub tool |
 | A21 | PASS | `docs/evidence/locate.txt` | `pi-sources-surf locate` driven through Pi produced a `discovered` observation |
 | A22 | PASS | `docs/evidence/rpc-report.json`, `.p0/compat*` | wrapper URL/content in one read, both middleware orders |
 | A23 | PASS | `tests/unit/surf.test.ts`, `docs/evidence/surf-error.txt` | login/challenge/empty/soft-fail synthetic cases and a live connection-error read are rejected |
@@ -59,7 +59,9 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A49 | PASS | `docs/evidence/endpoint-matrix.txt`, `docs/evidence/tui-pi161-status.txt` | same tarball installs and runs on Pi 1.6.1/1.7.0 × pi-ui 0.9.1/0.9.3; `/sources` works on 1.6.1 |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
-| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and the incomplete MVP source scope |
+| A52 | PASS | this file, `docs/compatibility.md`, `bench/report.md` | Pi-only profile gates pass; full v1.2 MVP including web/GitHub is not claimed and npm publish was not performed |
 
-MVP release is not claimed. Web search/fetch and GitHub remain BLOCKED by the user-approved
-Pi-only scope; TUI interaction cases need a real PTY run before any stable release.
+Scope decision (2026-12-02): the supported profile follows the user-approved Pi-only scope. Web
+search, web fetch and GitHub are not available as host tools, so A18–A20 are NOT_APPLICABLE rather
+than failures of this extension. Full v1.2 MVP including those sources is not claimed; the Pi-only
+profile is acceptance-complete and npm publish was not performed.

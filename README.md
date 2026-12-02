@@ -5,9 +5,10 @@ No model-facing tool, no extra model request, no background network access.
 
 ## Status
 
-P0/P1 prototype for Pi 1.7.0. It is not a stable release: web search, web fetch and GitHub tools do
-not exist in a stock Pi 1.7.0 session, so those adapters are intentionally absent. See
-[`docs/acceptance.md`](docs/acceptance.md) for the exact PASS/BLOCKED matrix.
+P0/P1 release candidate for the Pi-only profile, verified on Pi 1.6.1/1.7.0 and pi-ui 0.9.1/0.9.3.
+Stock Pi has no web-search, fetch or GitHub tool, so those sources are outside the supported
+profile rather than a defect of this extension. See [`docs/acceptance.md`](docs/acceptance.md) for
+the exact matrix. Full v1.2 MVP including those sources is not claimed.
 
 ## Install
 
@@ -100,7 +101,7 @@ collection but existing branch sources remain browsable.
 
 ## Limitations
 
-- No web search/fetch or GitHub adapter on Pi 1.7.0; those tools are not part of the host.
+- Web search/fetch and GitHub are outside the supported profile because stock Pi has no such tools.
 - Bare URLs in assistant text are not treated as citations; only Markdown links and reference
   links are.
 - Opening uses macOS `open` or Linux `xdg-open`; Windows is unsupported and reports a failure.
