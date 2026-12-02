@@ -59,9 +59,9 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A49 | PASS | `docs/evidence/endpoint-matrix.txt`, `docs/evidence/tui-pi161-status.txt` | same tarball installs and runs on Pi 1.6.1/1.7.0 × pi-ui 0.9.1/0.9.3; `/sources` works on 1.6.1 |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
-| A52 | PASS | this file, `docs/compatibility.md`, `bench/report.md`, `docs/evidence/npm-release.txt` | Pi-only profile gates pass; 0.1.2 published with `latest`/`stable`/`next`; full v1.2 MVP including web/GitHub is not claimed |
+| A52 | PASS | this file, `docs/compatibility.md`, `bench/report.md`, `docs/evidence/npm-release.txt` | Pi-only profile gates pass; 0.1.3 published with `latest`/`stable`/`next`; full v1.2 MVP including web/GitHub is not claimed |
 
 Scope decision (2026-12-02): the supported profile follows the user-approved Pi-only scope. Web
 search, web fetch and GitHub are not available as host tools, so A18–A20 are NOT_APPLICABLE rather
 than failures of this extension. Full v1.2 MVP including those sources is not claimed; the Pi-only
-profile is acceptance-complete. npm 0.1.2 is published with `latest`, `stable` and `next` tags.
+profile is acceptance-complete. npm 0.1.3 is published with `latest`, `stable` and `next` tags.
