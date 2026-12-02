@@ -20,7 +20,7 @@ pi -e ./dist/index.js
 For normal use add the package to Pi's settings:
 
 ```bash
-pi install npm:@jackice/pi-sources
+pi install npm:@jackice/pi-sources@next
 ```
 
 ## What is collected
