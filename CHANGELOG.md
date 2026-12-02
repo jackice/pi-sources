@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — docs release
+
+- Fix the published README install command to `pi install npm:@jackice/pi-sources@stable`.
+- No runtime code changes; 0.1.0 behavior is unchanged.
+
 ## 0.1.0 — stable release
 
 - Verified on Pi 1.6.1/1.7.0 and pi-ui 0.9.1/0.9.3.
