@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — action status
+
+- Successful copy/open no longer adds a persistent `URL copied` / `Opened` row; the design only
+  requires a prompt on failure. Failure reasons remain inline in the panel.
+- Panel height stays stable after successful actions.
+
 ## 0.1.3 — sources panel alignment
 
 - Right-align the status column so `Accessed`/`Linked` sit against the panel border.

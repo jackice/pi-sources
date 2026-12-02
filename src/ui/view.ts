@@ -338,7 +338,7 @@ export class SourcesPanel {
     }
     if (data === "y" && record) {
       void this.handlers.onCopy(record).then((result) => {
-        this.statusMessage = result.ok ? "URL copied" : `Copy failed: ${result.reason}`;
+        this.statusMessage = result.ok ? "" : `Copy failed: ${result.reason}`;
         this.bump();
       });
     }
@@ -348,7 +348,7 @@ export class SourcesPanel {
     const record = this.filtered()[this.selected];
     if (!record) return;
     void this.handlers.onOpen(record).then((result) => {
-      this.statusMessage = result.ok ? "Opened" : `Open failed: ${result.reason}`;
+      this.statusMessage = result.ok ? "" : `Open failed: ${result.reason}`;
       this.bump();
     });
   }

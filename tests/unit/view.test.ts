@@ -147,6 +147,28 @@ describe("A33/A35/A37: 面板渲染", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("copy/open 成功不增加状态行，失败才提示", async () => {
+    let copyOk = false;
+    const failures = new SourcesPanel({
+      state: state([record({ id: "a", title: "a" })]),
+      handlers: {
+        onOpen: async () => ({ ok: false, reason: "unsupported_platform" }),
+        onCopy: async () => (copyOk ? { ok: true } : { ok: false, reason: "clipboard_unavailable" }),
+      },
+      matchesKey: (data, action) =>
+        (action === "tui.select.confirm" && data === "\r") || action === "tui.select.none",
+      done: () => {},
+      requestRender: () => {},
+    });
+    failures.handleInput("y");
+    await Promise.resolve();
+    expect(failures.render(80).join("\n")).toContain("Copy failed: clipboard_unavailable");
+    copyOk = true;
+    failures.handleInput("y");
+    await Promise.resolve();
+    expect(failures.render(80).join("\n")).not.toContain("URL copied");
+  });
+
   it("过滤与搜索大小写不敏感", () => {
     const records = [
       record({ id: "a", title: "Codex docs", evidence: new Set(["accessed"]) }),
