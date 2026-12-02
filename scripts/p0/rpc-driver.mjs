@@ -232,7 +232,7 @@ async function main() {
       surfDetails: compactToolResults.find((entry) => entry.id === surfResult.id)?.message?.details,
     });
 
-    const compactUser = afterCompact.entries
+    const compactUser = chainA
       .filter((entry) => entry.type === "message" && entry.message?.role === "user")
       .at(-1);
     if (compactUser) {

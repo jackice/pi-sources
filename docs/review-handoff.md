@@ -60,4 +60,5 @@ GitHub-specific cases blocked; Windows actions unverified; multi-endpoint instal
 - Focused re-review: 0 blocker/high; 2 newly introduced mediums (denyHosts FQDN trailing dot,
   fallback double-count) and one vacuous ordering test fixed in the follow-up commit. Wrapper
   fe80/fc00/100.64 parity also fixed.
-- A51 can be recorded PASS.
+- A51 can be recorded PASS. A16 was initially reported as a host limitation, then corrected: the fork
+target was on a sibling branch; forking on the compacted branch inherits all sources.

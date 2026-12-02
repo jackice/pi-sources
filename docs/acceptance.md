@@ -23,7 +23,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A13 | PASS | `.p0/rpc/rpc-report.json` | branch B `hasSurf=false`, branch A `hasSurf=true`, shared read kept |
 | A14 | PASS | `docs/evidence/rpc-report.json` | fork after sources inherits read+Surf, fork advances independently, original stays 15 entries with unchanged leaf |
 | A15 | PASS | `docs/evidence/parallel-order.txt` | small read completed first; persisted entries stayed in assistant source order with matching toolCallIds |
-| A16 | PARTIAL | `docs/evidence/rpc-report.json`, `docs/evidence/tui-compact-resume.txt`, `docs/evidence/fork-after-compact.txt` | manual compaction keeps both envelopes and resume rebuilds 3 sources; fork after compaction copies only post-compaction retained entries and loses the pre-compaction Surf envelope. Host limitation blocks the “fork keeps old sources” claim. |
+| A16 | PASS | `docs/evidence/rpc-report.json`, `docs/evidence/tui-compact-resume.txt`, `docs/evidence/fork-after-compact.txt` | manual compact keeps both envelopes; resume rebuilds 3 sources; fork on the compacted branch inherits both read and Surf entries |
 | A17 | PASS | `docs/evidence/abort-report.json`, `docs/evidence/bad-envelope.txt`, `docs/evidence/bad-envelope-events.txt` | abort keeps committed read envelope, aborted assistant not cited; unknown envelope version skips without crash |
 | A18 | BLOCKED | — | no web-search tool on Pi 1.7.0 |
 | A19 | BLOCKED | — | no web fetch/read tool on Pi 1.7.0 |
@@ -59,7 +59,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A49 | PASS | `docs/evidence/endpoint-matrix.txt`, `docs/evidence/tui-pi161-status.txt` | same tarball installs and runs on Pi 1.6.1/1.7.0 × pi-ui 0.9.1/0.9.3; `/sources` works on 1.6.1 |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
-| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and A16 fork-after-compaction loss |
+| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and the incomplete MVP source scope |
 
 MVP release is not claimed. Web search/fetch and GitHub remain BLOCKED by the user-approved
 Pi-only scope; TUI interaction cases need a real PTY run before any stable release.

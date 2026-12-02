@@ -47,9 +47,9 @@ BLOCKED in `docs/acceptance.md`.
 
 ## Residual limits
 
-`fork` after compaction copies only the post-compaction retained chain. Envelopes in summarized
-history (before `firstKeptEntryId`) are not present in the forked session; A16 records this as a
-host limitation, not a supported recovery.
+`fork` on the compacted branch copies the raw ancestry, including envelopes before
+`firstKeptEntryId`; A16 verifies both read and Surf survive. A fork from an unrelated sibling user
+entry correctly excludes sources that are not on that branch.
 
 Local read binding validates the target before execution and rechecks inode/size/mtime after the
 read. It cannot observe the exact descriptor Pi opened, so a same-inode swap inside that window is

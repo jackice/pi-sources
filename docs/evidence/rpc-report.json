@@ -1,8 +1,8 @@
 {
   "mode": "rpc",
-  "surfUrl": "http://127.0.0.1:56654/",
-  "fixturePort": 56654,
-  "providerPort": 56655,
+  "surfUrl": "http://127.0.0.1:61882/",
+  "fixturePort": 61882,
+  "providerPort": 61883,
   "steps": [
     {
       "step": "commands",
@@ -44,7 +44,7 @@
     },
     {
       "step": "initial",
-      "leafId": "869ed25a",
+      "leafId": "b210a5e3",
       "entries": 15
     },
     {
@@ -55,57 +55,57 @@
       "forkEntries": 15,
       "originalEntriesBefore": 15,
       "originalEntriesAfter": 15,
-      "originalLeaf": "869ed25a"
+      "originalLeaf": "b210a5e3"
     },
     {
       "step": "navigate",
-      "leafId": "bcc32df1",
+      "leafId": "bb6ed8b2",
       "matchesTarget": true
     },
     {
       "step": "branchB",
-      "leafId": "51260f42",
+      "leafId": "914ffadb",
       "chainIds": [
-        "2c127657",
-        "57d780a7",
-        "6c0d34d0",
-        "f3fc651f",
-        "fb44dbc2",
-        "fa19f2c3",
-        "bcc32df1",
-        "debca88f",
-        "51260f42"
+        "ddc55a9f",
+        "54bb170a",
+        "12a116c9",
+        "848ecda5",
+        "4991f302",
+        "739a8898",
+        "bb6ed8b2",
+        "c3f56ff7",
+        "914ffadb"
       ],
       "hasSurf": false,
       "hasRead": true
     },
     {
       "step": "branchA",
-      "leafId": "869ed25a",
+      "leafId": "b210a5e3",
       "chainIds": [
-        "2c127657",
-        "57d780a7",
-        "6c0d34d0",
-        "f3fc651f",
-        "fb44dbc2",
-        "fa19f2c3",
-        "bcc32df1",
-        "03ed17ca",
-        "c0133ded",
-        "f3feb451",
-        "a110fd7e",
-        "01ca5640",
-        "471c3fc1",
-        "649d2ba4",
-        "869ed25a"
+        "ddc55a9f",
+        "54bb170a",
+        "12a116c9",
+        "848ecda5",
+        "4991f302",
+        "739a8898",
+        "bb6ed8b2",
+        "d96a84a2",
+        "3d0a8129",
+        "11ae76f8",
+        "2fe0c989",
+        "ffb54b7a",
+        "b2076166",
+        "d46a3def",
+        "b210a5e3"
       ],
       "hasSurf": true
     },
     {
       "step": "statsBefore",
       "stats": {
-        "sessionFile": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc5/sessions/2026-12-02T01-30-58-569Z_01a23460-5689-71ca-a5c6-46d94117b011.jsonl",
-        "sessionId": "01a23460-5689-71ca-a5c6-46d94117b011",
+        "sessionFile": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc6/sessions/2026-12-02T03-23-23-289Z_01a234c7-4119-739a-9291-917b581037af.jsonl",
+        "sessionId": "01a234c7-4119-739a-9291-917b581037af",
         "userMessages": 5,
         "assistantMessages": 7,
         "toolCalls": 2,
@@ -131,8 +131,8 @@
       "summaryBytes": 456,
       "entries": 18,
       "toolResultIds": [
-        "fa19f2c3",
-        "03ed17ca"
+        "739a8898",
+        "d96a84a2"
       ],
       "readDetails": {
         "truncation": {
@@ -153,7 +153,7 @@
           "observations": [
             {
               "kind": "document",
-              "uri": "file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc5-work/docs/big.md",
+              "uri": "file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc6-work/docs/big.md",
               "evidence": "accessed",
               "adapter": "document"
             }
@@ -166,7 +166,7 @@
           "observations": [
             {
               "kind": "web",
-              "uri": "http://127.0.0.1:56654/",
+              "uri": "http://127.0.0.1:61882/",
               "evidence": "accessed",
               "adapter": "surf",
               "title": "Pi Sources Test Page"
@@ -178,9 +178,9 @@
     {
       "step": "forkAfterCompact",
       "cancelled": false,
-      "entries": 7,
+      "entries": 13,
       "hasRead": true,
-      "hasSurf": false
+      "hasSurf": true
     },
     {
       "step": "fork",
@@ -188,12 +188,12 @@
       "text": "Collect sources",
       "entries": 3,
       "chainIds": [
-        "2c127657",
-        "57d780a7",
-        "6c0d34d0"
+        "ddc55a9f",
+        "54bb170a",
+        "12a116c9"
       ],
       "hasSurf": false
     }
   ],
-  "sessionDir": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc5/sessions"
+  "sessionDir": "/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/rpc6/sessions"
 }
