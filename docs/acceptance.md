@@ -55,11 +55,11 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A45 | PASS | `bench/raw/core.csv` | 10000/5000 append ratio 1.67 (limit 2.5), no branch scan |
 | A46 | PASS | `bench/raw/core.csv` | filter + render P95 0.25 ms |
 | A47 | PASS | `bench/raw/heap.json` | 100 cycles: 0.58 MiB after GC |
-| A48 | PARTIAL | `tests/unit/controller.test.ts` | adapter/namespace failures isolated; persistence failure not injected |
-| A49 | PARTIAL | `docs/evidence/install-upgrade-uninstall.txt`, `docs/evidence/piui-endpoints.txt` | tarball installs and runs with pi-ui 0.9.1 and 0.9.3; only Pi 1.7.0 endpoint exists locally, four-combination matrix unmet |
+| A48 | PASS | `docs/evidence/persist-failure.txt`, `docs/evidence/persist-failure-reload.txt` | after chmod 400 on the session file, Pi reports EACCES, stays alive, reload shows only the 1 source that persisted |
+| A49 | PASS | `docs/evidence/endpoint-matrix.txt`, `docs/evidence/tui-pi161-status.txt` | same tarball installs and runs on Pi 1.6.1/1.7.0 × pi-ui 0.9.1/0.9.3; `/sources` works on 1.6.1 |
 | A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
-| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20, A16 fork-after-compaction loss, and unverified multi-endpoint install |
+| A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and A16 fork-after-compaction loss |
 
 MVP release is not claimed. Web search/fetch and GitHub remain BLOCKED by the user-approved
 Pi-only scope; TUI interaction cases need a real PTY run before any stable release.

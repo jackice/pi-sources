@@ -1,0 +1,40 @@
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist, provider.ts
+
+
+ Sources: 0 unique
+ Accessed: 0 · Linked: 0 · Discovered: 0
+ Adapters: surf,document
+ Coverage: Surf wrapper + local Markdown; web search and GitHub tools are unsupported on Pi.
+ Limits: 0 skipped · 0 omitted · 0 rejected
+ Envelopes: 0 unknown · 0 truncated
+ Diagnostics: 0 invalid details · 0 duplicate namespace · 0 adapter errors
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/work (develop)
+0.0%/16k (auto)                                                                                                     fake

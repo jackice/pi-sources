@@ -1,0 +1,13 @@
+Same tarball: jackice-pi-sources-0.0.0.tgz (peer Pi ^1.6.0, pi-ui ^0.9.1)
+
+Combination                              Install                         Run result
+Pi 1.6.1 + pi-ui 0.9.1                    npm install (no legacy peers)   exit 0; read+bash envelopes; /sources status in TUI
+Pi 1.6.1 + pi-ui 0.9.3                    npm install (no legacy peers)   exit 0; read+bash envelopes
+Pi 1.7.0 + pi-ui 0.9.1                    npm install (no legacy peers)   exit 0; read+bash envelopes; panel works
+Pi 1.7.0 + pi-ui 0.9.3                    npm install (no legacy peers)   exit 0; read+bash envelopes; panel works
+
+Commands per combination:
+  node scripts/p0/run-p0.mjs --label <label> --scenario sources \
+    --extension <install>/node_modules/@jackice/pi-sources/dist/index.js
+Pi 1.6.1 binary: node <combo>/node_modules/@earendil-works/pi-coding-agent/dist/cli.js
+Pi 1.7.0 binary: installed `pi` 1.7.0

@@ -6,14 +6,13 @@ Verified: 2026-12-01 on macOS 25.6.0 (arm64).
 
 | Component | Declared range | Verified endpoint | Notes |
 |---|---|---|---|
-| Pi SDK/TUI (`@earendil-works/pi-coding-agent`, `pi-tui`) | `^1.7.0` | 1.7.0 | Peer dependencies; only the current 1.x endpoint exists locally |
+| Pi SDK/TUI (`@earendil-works/pi-coding-agent`, `pi-tui`) | `^1.6.0` | 1.6.1 and 1.7.0 | Peer dependencies; both endpoints verified |
 | `@jackice/pi-ui` | `^0.9.1` | 0.9.1 and 0.9.3 | Regular dependency, used for rendering/sanitize |
 | Node.js | `>=22.19.0` | 25.9.0 | Pi's own engine floor |
 | Surf CLI | not a package peer | 2.20.0 | Required only for the Surf adapter; Chrome + Surf extension must be running (`surf doctor` OK) |
 | OS | macOS primary, Linux for CLI actions | macOS 25.6.0 | Windows open action is copy-only |
 
-Ranges are declared; pi-ui 0.9.1 and 0.9.3 are verified, but only Pi 1.7.0 exists locally, so §8.1
-four-combination coverage is not met. `pnpm-lock.yaml` pins the test resolution; the published manifest keeps
+Four combinations are verified with the same tarball: Pi 1.6.1/1.7.0 × pi-ui 0.9.1/0.9.3. `pnpm-lock.yaml` pins the test resolution; the published manifest keeps
 semver ranges.
 
 ## Verified host capabilities

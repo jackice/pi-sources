@@ -1,0 +1,40 @@
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist, probe.ts, provider.ts
+
+
+ read one
+
+
+
+ read docs/ok.md
+
+
+ Read complete.
+
+ Reloaded keybindings, extensions, skills, prompts, themes, and context files
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Sources (1) · 1 accessed
+── ⠼ Working (escape to interrupt) ─────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/a48/work (develop)
+8.4%/16k (auto)                                                                                                     fake
