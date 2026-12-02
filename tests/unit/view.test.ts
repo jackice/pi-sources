@@ -55,6 +55,20 @@ describe("A33/A35/A37: 面板渲染", () => {
     }
   });
 
+  it("顶部边框与内容右边框对齐", () => {
+    const lines = renderPanel({
+      records: [record({ id: "a" })],
+      state: state([record({ id: "a" })]),
+      width: 80,
+      filter: "all",
+      query: "",
+      selected: 0,
+      page: 0,
+    });
+    expect(lines[0]?.endsWith("╮")).toBe(true);
+    expect(displayWidth(lines[0] ?? "")).toBe(80);
+  });
+
   it("空态、无匹配、限额提示", () => {
     const empty = renderPanel({
       records: [],

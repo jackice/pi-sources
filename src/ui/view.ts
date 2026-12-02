@@ -56,11 +56,10 @@ function evidenceSummary(record: SourceRecord): string {
 function frame(width: number, left: string, right: string): string {
   const cornerLeft = BORDERS.rounded.topLeft;
   const cornerRight = BORDERS.rounded.topRight;
-  const inner = Math.max(0, width - 2);
   const middle = `${BORDERS.rounded.horizontal}`;
-  const leftText = truncate(`${cornerLeft}${middle} ${left} `, inner);
-  const rightText = truncate(` ${right} ${middle}${cornerRight}`, inner);
-  const fill = Math.max(0, inner - displayWidth(leftText) - displayWidth(rightText));
+  const leftText = truncate(`${cornerLeft}${middle} ${left} `, width);
+  const rightText = truncate(` ${right} ${middle}${cornerRight}`, width);
+  const fill = Math.max(0, width - displayWidth(leftText) - displayWidth(rightText));
   return fitLine(`${leftText}${middle.repeat(fill)}${rightText}`, width);
 }
 

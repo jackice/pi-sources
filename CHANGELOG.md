@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — UI border fix
+
+- Fix the `/sources` overlay top border being two columns shorter than the content, which left
+  the top-right corner detached from the right border.
+- Add a regression test asserting the top border ends with `╮` and matches the requested width.
+
 ## 0.1.1 — docs release
 
 - Fix the published README install command to `pi install npm:@jackice/pi-sources@stable`.
