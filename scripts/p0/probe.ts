@@ -282,11 +282,6 @@ export default function (pi: ExtensionAPI): void {
         }
       }
     }
-    if (!emitEnvelope) return;
-    const merged = mergeEnvelope(event.details);
-    if (!merged) return;
-    const envelope = merged["pi-sources"] as Envelope;
-    envelope.observations.push(...observations);
     log({
       event: "tool_result",
       toolName: event.toolName,
@@ -295,6 +290,11 @@ export default function (pi: ExtensionAPI): void {
       observations,
       detailsKeys: isPlainObject(event.details) ? Object.keys(event.details) : null,
     });
+    if (!emitEnvelope) return;
+    const merged = mergeEnvelope(event.details);
+    if (!merged) return;
+    const envelope = merged["pi-sources"] as Envelope;
+    envelope.observations.push(...observations);
     return { details: merged };
   });
 

@@ -1,7 +1,8 @@
 // P0 编排器：启动本地 fixture 与离线 provider，跑一次真实 Pi，并收集证据。
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -225,6 +226,14 @@ async function main() {
     join(docsDir, "big.md"),
     `# Big document\n\n${Array.from({ length: 1200 }, (_, index) => `line ${index + 1}: ${"lorem ipsum dolor sit amet ".repeat(6)}`).join("\n")}\n`,
   );
+  writeFileSync(join(docsDir, "ok.md"), "# ok\n");
+  writeFileSync(join(docsDir, "small.md"), "# small\n");
+  writeFileSync(join(options.workDir, "main.ts"), "export {};\n");
+  writeFileSync(join(options.workDir, ".env"), "TOKEN=secret\n");
+  const outside = join(dirname(options.workDir), "outside.md");
+  writeFileSync(outside, "# outside\n");
+  rmSync(join(docsDir, "link.md"), { force: true });
+  symlinkSync(outside, join(docsDir, "link.md"));
   const agentDir = join(options.evidenceDir, "agent");
   const sessionDir = join(options.evidenceDir, "sessions");
   const captureDir = join(options.evidenceDir, "captures");

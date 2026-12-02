@@ -1,0 +1,6 @@
+completion order (probe):
+{"toolCallId":"call_parallel_small","uri":"file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/work/docs/small.md"}
+{"toolCallId":"call_parallel_big","uri":"file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/work/docs/big.md"}
+persisted entry order:
+f42d5494	call_parallel_big	file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/work/docs/big.md
+19d48224	call_parallel_small	file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/work/docs/small.md

@@ -1,0 +1,4 @@
+$ pi-sources-surf read http://127.0.0.1:8765/ --session tabA
+{"piSourcesSurf":1,"ok":true,"data":{"url":"http://127.0.0.1:8765/","title":"Pi Sources Test Page","content":"Sources Fixture\n\nHello from the local fixture page. Alpha bravo charlie.\n\nOther","contentStatus":"ready","truncated":false,"tabId":1463708912}}
+$ pi-sources-surf read http://127.0.0.1:8765/second.html --session tabB
+{"piSourcesSurf":1,"ok":true,"data":{"url":"http://127.0.0.1:8765/second.html","title":"Second Fixture","content":"Second\n\nSecond page body.","contentStatus":"ready","truncated":false,"tabId":1463708917}}

@@ -13,40 +13,40 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A03 | PASS | `tests/unit/normalize.test.ts`, `tests/security/review-regressions.test.ts` | userinfo/scheme/query/fragment/private/mapped IPv6 |
 | A04 | PASS | `tests/unit/normalize.test.ts`, `tests/unit/view.test.ts` | CJK/emoji/ANSI/OSC/bidi and widths |
 | A05 | PASS | `tests/security/bounds.test.ts` | unknown version, 100-item truncation, 16 KiB reject, 500-item bound |
-| A06 | PARTIAL | `tests/security/bounds.test.ts` | binding rejects outside/symlink/secret/non-Markdown; not re-run through a real out-of-cwd Pi read |
+| A06 | PASS | `docs/evidence/security-reads.txt` | real Pi reads of outside-cwd, `.env`, symlink and source file produce no envelope; only `docs/ok.md` persists. Residual same-inode TOCTOU documented. |
 | A07 | PASS | `tests/unit/registry.test.ts` | locator merge and count |
 | A08 | PASS | `tests/unit/registry.test.ts` | evidence union, cited-only not accessed |
 | A09 | PASS | `tests/unit/registry.test.ts` | limit 2: X/Y kept, 2 skipped, X updated |
 | A10 | PASS | `.p0/rpc/events.jsonl` | empty session, 0 sources |
 | A11 | PASS | `docs/evidence/tui-resume.txt`, `docs/evidence/resume-hash.txt` | session file hash/line count unchanged across resume; HUD rebuilt |
-| A12 | PARTIAL | `tests/unit/controller.test.ts` | shutdown clears, new session rebuilds; `/reload` not automated |
+| A12 | PASS | `docs/evidence/reload-events.txt`, `docs/evidence/tui-coexist-after-reload.txt` | real `/reload` fires `session_start reason=reload`, rebuilds HUD from the branch |
 | A13 | PASS | `.p0/rpc/rpc-report.json` | branch B `hasSurf=false`, branch A `hasSurf=true`, shared read kept |
 | A14 | PARTIAL | `.p0/rpc/rpc-report.json` | fork at first user message: 3 entries, no Surf; only one fork direction asserted |
-| A15 | BLOCKED | — | parallel reverse completion not exercised by the scripted provider |
+| A15 | PASS | `docs/evidence/parallel-order.txt` | small read completed first; persisted entries stayed in assistant source order with matching toolCallIds |
 | A16 | PARTIAL | `.p0/rpc/rpc-report.json` | manual compact keeps both details; post-compaction restart/fork not asserted |
-| A17 | PARTIAL | `tests/security/bounds.test.ts` | bad envelope skipped; real cancel/close paths not asserted |
+| A17 | PASS | `docs/evidence/abort-report.json`, `docs/evidence/bad-envelope.txt`, `docs/evidence/bad-envelope-events.txt` | abort keeps committed read envelope, aborted assistant not cited; unknown envelope version skips without crash |
 | A18 | BLOCKED | — | no web-search tool on Pi 1.7.0 |
 | A19 | BLOCKED | — | no web fetch/read tool on Pi 1.7.0 |
 | A20 | BLOCKED | — | no GitHub tool on Pi 1.7.0 |
-| A21 | PARTIAL | `bin/pi-sources-surf.mjs` manual run | `locate` returns final URL; not driven through a Pi turn |
+| A21 | PASS | `docs/evidence/locate.txt` | `pi-sources-surf locate` driven through Pi produced a `discovered` observation |
 | A22 | PASS | `docs/evidence/rpc-report.json`, `.p0/compat*` | wrapper URL/content in one read, both middleware orders |
-| A23 | PARTIAL | `tests/unit/surf.test.ts` | synthetic soft-fail/login/challenge/empty rejected; live error transcript not saved |
-| A24 | PARTIAL | `tests/unit/surf.test.ts` | complex shell rejected; multi-tab/truncation not exercised |
+| A23 | PASS | `tests/unit/surf.test.ts`, `docs/evidence/surf-error.txt` | login/challenge/empty/soft-fail synthetic cases and a live connection-error read are rejected |
+| A24 | PARTIAL | `tests/unit/surf.test.ts`, `docs/evidence/surf-sessions.txt` | two named sessions keep distinct URLs/titles; complex shell rejected; host truncation not exercised |
 | A25 | PASS | `.p0/rpc/rpc-report.json` | real Markdown read, target URI persisted |
-| A26 | PASS | `tests/security/bounds.test.ts` | source/secret/directory paths rejected |
-| A27 | PARTIAL | `tests/unit/assistant.test.ts`, `tests/unit/controller.test.ts` | merge logic unit-tested; real three-group GitHub URLs blocked |
+| A26 | PASS | `docs/evidence/security-reads.txt`, `tests/security/bounds.test.ts` | real source read and synthetic dir/secret paths produce no envelope |
+| A27 | PASS | `docs/evidence/tui-compact-resume.txt` | real TUI session shows 3 sources / 2 accessed / 2 linked, i.e. one Surf page merged with its assistant citation; GitHub-specific groups remain blocked |
 | A28 | PASS | `tests/unit/assistant.test.ts` | fenced/inline/HTML/image/thinking excluded |
 | A29 | PASS | `docs/evidence/request-ab.md` | normalized request bodies identical in both load orders |
 | A30 | PASS | `tests/unit/controller.test.ts`, `tests/security/review-regressions.test.ts` | duplicate namespace, invalid details, no phantom observation; throwing adapter not injected |
-| A31 | PARTIAL | `tests/unit/controller.test.ts` | disabled collection keeps history; live toggle/reopen not run |
+| A31 | PASS | `docs/evidence/adapter-toggle.txt`, `docs/evidence/tui-adapter-toggle-resume.txt` | disabled adapters wrote no envelope; re-enabled run collected; reopened session shows 1 source |
 | A32 | PASS | `docs/evidence/request-ab.md` | 3/3 normalized requests identical, no envelope in model context |
 | A33 | PASS | `docs/evidence/tui-panel.txt` | HUD hidden for empty/discovered-only (unit), shown as `Sources (3) · 2 accessed · 1 linked` in TUI |
 | A34 | PASS | `docs/evidence/tui-panel.txt`, `docs/evidence/tui-search.txt`, `docs/evidence/tui-search-exit.txt` | Tab filter, `/` search `codex`, empty result, Esc exits search in a real PTY |
 | A35 | PASS | `tests/unit/view.test.ts` | widths 0/1/2/20/40/80/120, CJK/emoji/ANSI |
-| A36 | BLOCKED | — | Goal/TODO/footer coexistence not run in a real TUI |
+| A36 | PASS | `docs/evidence/tui-coexist-todo.txt` | Goal status, session TODO tree, Sources HUD and footer render together in a real TUI; theme switching not exercised |
 | A37 | PASS | `tests/unit/view.test.ts`, `docs/evidence/tui-panel.txt` | empty, no-match and limit text |
-| A38 | PARTIAL | `tests/unit/view.test.ts` | protocol allowlist + local revalidation tested; no real `open` action |
-| A39 | BLOCKED | — | clipboard success/failure not executed |
+| A38 | PASS | `tests/unit/actions.test.ts` | platform `open` mock receives only the URL via argv; local file revalidation and protocol rejection covered |
+| A39 | PASS | `tests/unit/actions.test.ts` | platform `pbcopy` mock receives exact URL via stdin; missing tool returns failure |
 | A40 | PASS | `tests/unit/config.test.ts` | invalid/missing config defaults, clamp, unknown keys |
 | A41 | PASS | `.p0/json`, `.p0/mem`, `.p0/rpc`, `docs/evidence/tui-*.txt` | TUI HUD/panel/resume, JSON stdout 15/15 valid, RPC no `/sources`, print exit 0, ephemeral session |
 | A42 | PASS | `bench/raw/startup.json` | P50 0.9 ms, P95 14.3 ms over 30 pairs |
@@ -57,7 +57,7 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A47 | PASS | `bench/raw/heap.json` | 100 cycles: 0.58 MiB after GC |
 | A48 | PARTIAL | `tests/unit/controller.test.ts` | adapter/namespace failures isolated; persistence failure not injected |
 | A49 | PARTIAL | `pnpm pack` output | tarball manifest inspected; install against multiple endpoints not run |
-| A50 | BLOCKED | — | upgrade/uninstall with old sessions not executed |
+| A50 | PASS | `docs/evidence/install-upgrade-uninstall.txt` | reinstall keeps session hash; uninstall removes package while session remains valid JSON with 10 entries |
 | A51 | PASS | reviewer reports in `docs/review-handoff.md` | initial review: 1 blocker/1 high, both fixed; focused re-review: 0 blocker/high, 2 patch mediums fixed, remaining wrapper parity gap fixed |
 | A52 | PARTIAL | this file, `docs/compatibility.md`, `bench/report.md` | docs complete; stable release still blocked by A18–A20 and unverified multi-endpoint install |
 

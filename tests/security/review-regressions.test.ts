@@ -167,6 +167,27 @@ describe("评审回归", () => {
     expect(record?.observationCount ?? 0).toBeLessThanOrEqual(1);
   });
 
+  it("适配器异常被隔离并计数", async () => {
+    const controller = new SourcesController(DEFAULT_CONFIG);
+    const ctx = context();
+    await controller.onSessionStart(ctx);
+    const hostile = {
+      get type(): string {
+        throw new Error("boom");
+      },
+    };
+    const result = controller.onToolResult({
+      toolName: "bash",
+      toolCallId: "b1",
+      input: { command: "pi-sources-surf read https://example.com" },
+      content: [hostile],
+      details: undefined,
+      isError: false,
+    });
+    expect(result).toBeUndefined();
+    expect(controller.diagnostics.adapterErrors).toBe(1);
+  });
+
   it("fragment 内的查询参数与 localhost./IPv6 映射同样拒绝", () => {
     expect(normalizeHttpUri("https://app.example.com/#/callback?access_token=SECRET").ok).toBe(false);
     expect(normalizeHttpUri("https://example.com/page#foo?token=SECRET").ok).toBe(false);

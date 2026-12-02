@@ -1,0 +1,45 @@
+ Todo initialized.
+
+
+ [compaction]
+
+ Compacted from 23,827 tokens (ctrl+o to expand)
+
+
+ Todo initialized.
+
+
+ [compaction]
+
+ Compacted from 23,827 tokens (ctrl+o to expand)
+
+
+ Todo initialized.
+
+
+ [compaction]
+
+ Compacted from 23,827 tokens (ctrl+o to expand)
+
+
+ Todo initialized.
+
+
+ [compaction]
+
+ Compacted from 23,827 tokens (ctrl+o to expand)
+
+
+ Todo initialized.
+
+╭─ Session TODO ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 0/1 ╮
+│ └─ ▾ Layout  0/1                                                                                                                         │
+│    └─   ○ Check HUD                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Sources (1) · 1 accessed
+── ⠋ Auto-compacting... (escape to cancel) ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/tui/work (develop)
+?/16k (auto)                                                                                                                            fake
+Pursuing goal (9s)

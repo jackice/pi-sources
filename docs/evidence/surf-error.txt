@@ -1,0 +1,4 @@
+$ pi-sources-surf read http://127.0.0.1:1/
+{"piSourcesSurf":1,"ok":false,"error":{"code":"unattributable","message":"surf js returned no http(s) href"}}
+
+$ pi-sources-surf read http://127.0.0.1:8765/ (browser stopped -> socket error)

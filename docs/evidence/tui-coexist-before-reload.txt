@@ -1,0 +1,45 @@
+ Read complete.
+
+
+ read docs/ok.md
+
+
+
+ [compaction]
+
+ Compacted from 23,745 tokens (ctrl+o to expand)
+
+
+ Read complete.
+
+
+ read docs/ok.md
+
+
+
+ [compaction]
+
+ Compacted from 23,745 tokens (ctrl+o to expand)
+
+
+ Read complete.
+
+
+ read docs/ok.md
+
+
+
+ [compaction]
+
+ Compacted from 23,745 tokens (ctrl+o to expand)
+
+
+ Read complete.
+
+ Sources (1) · 1 accessed
+── ⠋ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/dev/src/github.com/jackice/pi-sources/.p0/tui/work (develop)
+?/16k (auto)                                                                                                                            fake
+Pursuing goal (10s)

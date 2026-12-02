@@ -1,0 +1,11 @@
+tool results (persisted):
+call_security_0	false	file:///Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/work/docs/ok.md
+call_security_1	false	NO_ENVELOPE
+call_security_2	false	NO_ENVELOPE
+call_security_3	false	NO_ENVELOPE
+call_security_4	false	NO_ENVELOPE
+binding decisions (probe):
+{"event":"read_rejected","reason":"outside_cwd"}
+{"event":"read_rejected","reason":"secret_path"}
+{"event":"read_rejected","reason":"symlink"}
+{"event":"read_skipped","reason":"not_markdown"}

@@ -1,0 +1,5 @@
+session=/Users/jackice/dev/src/github.com/jackice/pi-sources/.p0/install/sessions/2026-12-02T01-07-37-410Z_01a2344a-f542-7638-941b-df350ac3df7e.jsonl
+before=fb940752d6801fd84e83adf96b082e6f57019d9a4e7bb2481e96813297d6af7d
+after_open=fb940752d6801fd84e83adf96b082e6f57019d9a4e7bb2481e96813297d6af7d
+session lines after uninstall=10
+package_removed=yes

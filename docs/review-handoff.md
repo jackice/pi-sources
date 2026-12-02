@@ -29,7 +29,7 @@ only; web search/fetch and GitHub are BLOCKED because the host has no such tools
   dev/ino/size/mtime, and rejects symlink/outside/secret/non-Markdown paths. Assistant citations use
   a Markdown AST and ignore code.
 - Lazy module loading keeps print-mode cold start cheap; TUI registers `/sources` and HUD only.
-- 60 unit/security tests, real RPC integration, dual middleware-order compatibility, benchmarks.
+- 64 unit/security tests, real RPC integration, dual middleware-order compatibility, benchmarks.
 
 Known gaps: no real PTY/TUI interaction test, no Windows action test, web/GitHub adapters intentionally
 absent, A51 itself was pending before this review.

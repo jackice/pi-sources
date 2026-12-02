@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "step": "beforeAbort",
+      "entries": 6
+    },
+    {
+      "step": "afterAbort",
+      "leafId": "a863c856",
+      "entries": 7,
+      "toolResults": [
+        {
+          "id": "926e8a29",
+          "isError": false,
+          "details": 1
+        }
+      ],
+      "assistantStopReasons": [
+        "toolUse",
+        "aborted"
+      ]
+    }
+  ]
+}

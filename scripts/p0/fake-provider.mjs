@@ -126,6 +126,77 @@ function decide(body) {
     }
     return { kind: "text", text: "Long read complete." };
   }
+  if (scenario === "security") {
+    const paths = ["docs/ok.md", "../outside.md", ".env", "docs/link.md", "main.ts"];
+    const index = Math.min(assistantCount, paths.length);
+    if (index < paths.length) {
+      return { kind: "tools", calls: [{ id: `call_security_${index}`, name: "read", args: { path: paths[index] } }] };
+    }
+    return { kind: "text", text: "Security reads complete." };
+  }
+  if (scenario === "parallel") {
+    if (assistantCount === 0) {
+      return {
+        kind: "tools",
+        calls: [
+          { id: "call_parallel_big", name: "read", args: { path: "docs/big.md" } },
+          { id: "call_parallel_small", name: "read", args: { path: "docs/small.md" } },
+        ],
+      };
+    }
+    return { kind: "text", text: "Parallel reads complete." };
+  }
+  if (scenario === "locate") {
+    if (!calledTools.includes("bash")) {
+      return {
+        kind: "tools",
+        calls: [
+          {
+            id: "call_locate_1",
+            name: "bash",
+            args: {
+              command: `PI_SOURCES_ALLOW_LOOPBACK=1 node ${wrapperPath} locate ${surfUrl} --session ${surfSession}`,
+            },
+          },
+        ],
+      };
+    }
+    return { kind: "text", text: "Locate complete." };
+  }
+  if (scenario === "repeat-read") {
+    const last = messages.at(-1);
+    if (last?.role === "user") {
+      return {
+        kind: "tools",
+        calls: [{ id: `call_repeat_${assistantCount}`, name: "read", args: { path: "docs/ok.md" } }],
+      };
+    }
+    return { kind: "text", text: "Read complete." };
+  }
+  if (scenario === "todo") {
+    if (assistantCount === 0) {
+      return {
+        kind: "tools",
+        calls: [
+          {
+            id: "call_todo_init",
+            name: "session_todo",
+            args: { action: "init", phases: [{ name: "Layout", tasks: [{ content: "Check HUD" }] }] },
+          },
+        ],
+      };
+    }
+    if (!calledTools.includes("read")) {
+      return { kind: "tools", calls: [{ id: "call_todo_read", name: "read", args: { path: "docs/ok.md" } }] };
+    }
+    return { kind: "text", text: "Todo initialized." };
+  }
+  if (scenario === "slow") {
+    if (assistantCount === 0) {
+      return { kind: "tools", calls: [{ id: "call_slow_read", name: "read", args: { path: docPath } }] };
+    }
+    return { kind: "text", text: "Late response.", delayMs: 30_000 };
+  }
   return { kind: "text", text: `Scenario ${scenario} done.` };
 }
 
@@ -164,8 +235,15 @@ const server = createServer((req, res) => {
       connection: "keep-alive",
     });
     const decision = decide(body);
-    if (decision.kind === "tools") toolCallResponse(res, decision.calls);
-    else textResponse(res, decision.text);
+    if (decision.kind === "tools") {
+      toolCallResponse(res, decision.calls);
+      return;
+    }
+    if (decision.delayMs) {
+      setTimeout(() => textResponse(res, decision.text), decision.delayMs);
+      return;
+    }
+    textResponse(res, decision.text);
   });
 });
 
