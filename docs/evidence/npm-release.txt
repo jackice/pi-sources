@@ -1,11 +1,12 @@
 Package: @jackice/pi-sources
-Version: 0.1.0
+Version: 0.1.1
 Dist-tags:
-  latest: 0.1.0
-  stable: 0.1.0
-  next:   0.1.0
+  latest: 0.1.1
+  stable: 0.1.1
+  next:   0.1.1
 Registry install smoke:
   npm install @jackice/pi-sources@next
-  -> @jackice/pi-sources 0.1.0, @jackice/pi-ui 0.9.3
+  -> @jackice/pi-sources 0.1.1, @jackice/pi-ui 0.9.3
   -> Pi run persisted read + Surf envelopes
-Git: tag v0.1.0
+Git: tag v0.1.1
+Note: 0.1.1 is a docs-only release that fixes the published README install command.
