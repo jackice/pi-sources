@@ -1,12 +1,12 @@
 Package: @jackice/pi-sources
-Version: 0.1.3
+Version: 0.1.4
 Dist-tags:
-  latest: 0.1.3
-  stable: 0.1.3
-  next:   0.1.3
+  latest: 0.1.4
+  stable: 0.1.4
+  next:   0.1.4
 Registry install smoke:
   npm install @jackice/pi-sources@next
-  -> @jackice/pi-sources 0.1.3, @jackice/pi-ui 0.9.3
+  -> @jackice/pi-sources 0.1.4, @jackice/pi-ui 0.9.3
   -> Pi run persisted read + Surf envelopes
-Git: tag v0.1.3
-Note: 0.1.2 fixed the top border; 0.1.3 aligns status columns and compacts row labels.
+Git: tag v0.1.4
+Note: 0.1.4 keeps success actions silent; failures remain inline.
