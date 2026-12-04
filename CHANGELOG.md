@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — unified pi-ui
+
+- Use `@jackice/pi-ui ^0.10.0` so Pi installations keep one UI copy alongside Gate/Subagents.
+
 ## 0.1.4 — action status
 
 - Successful copy/open no longer adds a persistent `URL copied` / `Opened` row; the design only
