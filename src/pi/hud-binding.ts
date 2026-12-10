@@ -136,7 +136,11 @@ class BoundHud implements HudBinding {
     this.model = model;
     this.version += 1;
     this.widget?.invalidate();
-    this.tui?.requestRender();
+    try {
+      this.tui?.requestRender();
+    } catch {
+      // 宿主重绘失败不向采集链路冒泡；下一次宿主重绘会使用新 model。
+    }
   }
 
   clear(): void {
@@ -146,11 +150,18 @@ class BoundHud implements HudBinding {
       this.lost = true;
       return;
     }
+    const widget = this.widget;
     this.widget = undefined;
     try {
       this.host.setWidget(this.key, undefined);
     } catch {
       this.lost = true;
+      widget?.dispose();
+      try {
+        this.tui?.requestRender();
+      } catch {
+        // 组件已 dispose，下一次宿主重绘会得到空行。
+      }
     }
   }
 

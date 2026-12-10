@@ -74,14 +74,22 @@ function percentile(values, p) {
   return sorted[index] ?? 0;
 }
 
+function assertOk(result, label) {
+  if (result.code !== 0) {
+    throw new Error(`${label} exited ${result.code}: ${result.stderr.slice(-500)}`);
+  }
+}
+
 const provider = await startProvider();
 const pairs = [];
 try {
-  await runPi(provider.port, false);
-  await runPi(provider.port, true);
+  assertOk(await runPi(provider.port, false), "warmup-baseline");
+  assertOk(await runPi(provider.port, true), "warmup-enabled");
   for (let round = 0; round < 30; round += 1) {
     const baseline = await runPi(provider.port, false);
     const enabled = await runPi(provider.port, true);
+    assertOk(baseline, `baseline-${round}`);
+    assertOk(enabled, `enabled-${round}`);
     pairs.push({ round, baselineMs: baseline.ms, enabledMs: enabled.ms, deltaMs: enabled.ms - baseline.ms });
   }
 } finally {

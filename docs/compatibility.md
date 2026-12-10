@@ -52,7 +52,7 @@ pi-ui 0.10.0. `pnpm-lock.yaml` pins the test resolution; the published manifest 
 | Same-width theme switch | `pi` + `ctx.ui.setTheme("light")` probe | PASS text and width unchanged; foreground escapes changed; no background escapes |
 | Pi 1.7.0 / 1.6.1 | same installed tarball | PASS factory, repaint, 120→25 resize, light theme |
 | Book glyph coverage | `fc-query` on JetBrainsMonoNLNerdFont-Regular | U+F02D present; `displayWidth` reports 1 column |
-| Render budget | `pnpm bench:hud` | uncached 20/80/120 P95 ≈ 2.6/1.0/1.1 µs; cached path 0 layouts, 0 re-renders per 1000 calls |
+| Render budget | `pnpm bench:hud` | uncached 20/80/120 P95 3.000/1.250/1.167 µs; cached path 0 layouts, 0 re-renders per 1000 calls |
 
 Full evidence, commands and candidate SHA-256: `docs/evidence/hud-0.2.0.md`. Manual Ghostty +
 transparent Catppuccin screenshots remain the release-time human check; this document does not

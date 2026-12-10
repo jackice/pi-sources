@@ -203,16 +203,18 @@ describe("HUD 故障与规模", () => {
     expect(state.undefinedWrites).toBe(0);
   });
 
-  it("V11: 清除时宿主抛错不冒泡", () => {
+  it("V11: 清除失败会 dispose 旧组件并停止该绑定", () => {
     const { host, state } = fakeHost();
     const binding = createHudBinding(host, "pi-sources", recordingRenderer().render);
     binding.update(model(2));
+    const stale = state.component;
     host.setWidget = () => {
       throw new Error("clear failed");
     };
     expect(() => binding.clear()).not.toThrow();
-    expect(state.component).not.toBeUndefined();
+    expect(stale?.render(80)).toEqual([]);
     expect(() => binding.update(model(3))).not.toThrow();
+    expect(state.factoryCalls).toBe(1);
   });
 
   it("V16: 1000 次相同 render 只布局一次，缩放与绑定切换无积累", () => {

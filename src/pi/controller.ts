@@ -23,6 +23,7 @@ export interface SessionManagerLike {
   getBranch(): readonly ProjectionEntry[];
   getLeafId(): string | null;
   getSessionId(): string;
+  getEntry?(id: string): ProjectionEntry | undefined;
 }
 
 export interface UiLike {
@@ -91,6 +92,7 @@ export class SourcesController {
     | ((content: unknown, options: AssistantLinkOptions) => Observation[])
     | undefined;
   private hud: HudPort | undefined;
+  private ownerManager: SessionManagerLike | undefined;
   private hudVisible = false;
   private notifiedConfigError = false;
   readonly diagnostics: Diagnostics = { invalidDetails: 0, duplicateNamespace: 0, adapterErrors: 0 };
@@ -117,6 +119,30 @@ export class SourcesController {
 
   attachHud(port: HudPort | undefined): void {
     this.hud = port;
+  }
+
+  /** 只解除自己仍持有的 port；已被新挂载替换时不做任何事。 */
+  detachHud(port: HudPort | undefined): void {
+    if (this.hud === port) this.hud = undefined;
+  }
+
+  /** 事件 ctx 必须来自当前挂载的 SessionManager；旧 runner 的迟到事件直接丢弃。 */
+  private accepts(ctx: SessionContextLike): boolean {
+    return this.ownerManager !== undefined && ctx.sessionManager === this.ownerManager;
+  }
+
+  /** getEntry 覆盖整个会话树；turn_end 的条目还必须在当前 leaf 的祖先链上。 */
+  private onCurrentBranch(ctx: SessionContextLike, id: string): boolean {
+    const getEntry = ctx.sessionManager.getEntry;
+    if (!getEntry) return true;
+    const seen = new Set<string>();
+    let cursor = ctx.sessionManager.getLeafId();
+    while (cursor && !seen.has(cursor)) {
+      if (cursor === id) return true;
+      seen.add(cursor);
+      cursor = getEntry.call(ctx.sessionManager, cursor)?.parentId ?? null;
+    }
+    return false;
   }
 
   getHudModel(): HudModel {
@@ -171,6 +197,7 @@ export class SourcesController {
 
   async onSessionStart(ctx: SessionContextLike): Promise<void> {
     this.generation += 1;
+    this.ownerManager = ctx.sessionManager;
     this.state = emptySourcesState();
     this.pendingReads.clear();
     this.pendingObservations.clear();
@@ -182,6 +209,7 @@ export class SourcesController {
 
   onSessionShutdown(): void {
     this.generation += 1;
+    this.ownerManager = undefined;
     this.pendingReads.clear();
     this.pendingObservations.clear();
     this.state = emptySourcesState();
@@ -191,6 +219,9 @@ export class SourcesController {
   }
 
   async refresh(ctx: SessionContextLike): Promise<ProjectionResult> {
+    if (!this.accepts(ctx)) {
+      return { state: this.state, leafId: this.leafId, mode: "unchanged", projectedEntryIds: [] };
+    }
     const generation = this.generation;
     const branch = ctx.sessionManager.getBranch();
     const leafId = ctx.sessionManager.getLeafId();
@@ -216,7 +247,7 @@ export class SourcesController {
   }
 
   onToolCall(event: ToolCallLike, ctx: SessionContextLike): void {
-    if (event.toolName !== "read") return;
+    if (!this.accepts(ctx) || event.toolName !== "read") return;
     this.pendingReads.delete(event.toolCallId);
     if (!this.config.enabled || !this.config.adapters.document) return;
     const input = isPlainRecord(event.input) ? event.input : {};
@@ -224,7 +255,8 @@ export class SourcesController {
     if (result.ok) this.pendingReads.set(event.toolCallId, result.binding);
   }
 
-  onToolResult(event: ToolResultLike): { details: unknown } | undefined {
+  onToolResult(event: ToolResultLike, ctx?: SessionContextLike): { details: unknown } | undefined {
+    if (ctx && !this.accepts(ctx)) return undefined;
     let observations: SourceObservationV1[] = [];
     try {
       observations = this.observationsFor(event);
@@ -259,6 +291,8 @@ export class SourcesController {
    * 分支跳转、fork、压缩与恢复仍走 refresh 的完整重建。
    */
   async onTurnEnd(event: TurnEndLike, ctx: SessionContextLike): Promise<void> {
+    if (!this.accepts(ctx)) return;
+    if (!this.onCurrentBranch(ctx, event.messageEntryId)) return;
     const generation = this.generation;
     try {
       // Pi 只在能解析出持久化 ID 时加入 toolResultEntryIds；长度不一致时不能按索引归属。

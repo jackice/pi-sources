@@ -70,6 +70,7 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
       const previous = hud;
       hud = local;
       instance.attachHud(local);
+      previous?.clear();
       previous?.dispose();
       return local;
     } catch {
@@ -98,13 +99,14 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
       if (token !== generation) {
         binding?.dispose();
         if (hud === binding) hud = undefined;
-        instance.attachHud(undefined);
+        instance.detachHud(binding);
         return undefined;
       }
     }
     await instance.onSessionStart(ctx);
     if (token !== generation) {
-      instance.attachHud(undefined);
+      if (hud === binding) hud = undefined;
+      instance.detachHud(binding);
       return undefined;
     }
     return instance;
@@ -114,12 +116,20 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
     if (controller) return controller;
     if (starting) return starting;
     const token = generation;
-    const instance = await createController(ctx, token);
-    if (!instance || token !== generation) return undefined;
-    controller = instance;
-    if (!(await registerCommand(instance, ctx, token))) return undefined;
-    await instance.onSessionStart(ctx);
-    return token === generation ? instance : undefined;
+    const task = (async () => {
+      const instance = await createController(ctx, token);
+      if (!instance || token !== generation) return undefined;
+      controller = instance;
+      if (!(await registerCommand(instance, ctx, token))) return undefined;
+      await instance.onSessionStart(ctx);
+      return token === generation ? instance : undefined;
+    })();
+    starting = task;
+    try {
+      return await task;
+    } finally {
+      if (starting === task) starting = undefined;
+    }
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -156,7 +166,7 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
   pi.on("tool_result", async (event, ctx) => {
     if (event.toolName !== "read" && event.toolName !== "bash") return;
     const active = await ensureActive(ctx);
-    return active?.onToolResult(event);
+    return active?.onToolResult(event, ctx);
   });
 
   pi.on("turn_end", async (event, ctx) => {
