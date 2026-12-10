@@ -1,7 +1,7 @@
 {
   "projectionHeapMiB": 0.657,
-  "cyclesHeapMiB": 0.573,
+  "cyclesHeapMiB": 0.554,
   "retainedSources": 1000,
   "projectionBytes": 2666000,
-  "sampleMs": 15.072
+  "sampleMs": 14.63
 }

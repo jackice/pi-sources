@@ -16,6 +16,7 @@ import {
 } from "../core/types.js";
 import { confirmReadBinding, createReadBinding, type ReadBinding } from "./read-binding.js";
 import type { SourcesConfig } from "./config.js";
+import type { HudRenderModel } from "../ui/hud-layout.js";
 
 export interface SessionManagerLike {
   getEntries(): readonly ProjectionEntry[];
@@ -25,8 +26,12 @@ export interface SessionManagerLike {
 }
 
 export interface UiLike {
-  setWidget(key: string, content: string[] | undefined): void;
   notify(message: string, level: "info" | "warning" | "error"): void;
+}
+
+export interface HudPort {
+  update(model: HudRenderModel): void;
+  clear(): void;
 }
 
 export interface SessionContextLike {
@@ -85,6 +90,7 @@ export class SourcesController {
   private assistantLinks:
     | ((content: unknown, options: AssistantLinkOptions) => Observation[])
     | undefined;
+  private hud: HudPort | undefined;
   private hudVisible = false;
   private notifiedConfigError = false;
   readonly diagnostics: Diagnostics = { invalidDetails: 0, duplicateNamespace: 0, adapterErrors: 0 };
@@ -107,6 +113,10 @@ export class SourcesController {
 
   getSessionId(): string {
     return this.sessionId;
+  }
+
+  attachHud(port: HudPort | undefined): void {
+    this.hud = port;
   }
 
   getHudModel(): HudModel {
@@ -137,9 +147,14 @@ export class SourcesController {
     });
   }
 
-  private async applyAssistantLinks(entries: readonly ProjectionEntry[]): Promise<void> {
+  private async applyAssistantLinks(
+    state: SourcesState,
+    entries: readonly ProjectionEntry[],
+    generation: number,
+  ): Promise<void> {
     if (!this.hasAssistantText(entries)) return;
     const extract = await this.loadAssistantLinks();
+    if (generation !== this.generation) return;
     for (const entry of entries) {
       if (entry.type !== "message" || !isPlainRecord(entry.message)) continue;
       if (entry.message.role !== "assistant") continue;
@@ -149,7 +164,7 @@ export class SourcesController {
         ...(this.config.allowPrivateHosts === undefined ? {} : { allowPrivateHosts: this.config.allowPrivateHosts }),
       })) {
         if (this.isDenied(observation.uri)) continue;
-        applyObservation(this.state, observation, { entryId: entry.id, maxSources: this.config.maxSources });
+        applyObservation(state, observation, { entryId: entry.id, maxSources: this.config.maxSources });
       }
     }
   }
@@ -165,17 +180,18 @@ export class SourcesController {
     await this.refresh(ctx);
   }
 
-  onSessionShutdown(ctx: SessionContextLike): void {
+  onSessionShutdown(): void {
     this.generation += 1;
     this.pendingReads.clear();
     this.pendingObservations.clear();
     this.state = emptySourcesState();
     this.lastProjectedEntryId = undefined;
     this.leafId = null;
-    this.clearHud(ctx);
+    this.clearHud();
   }
 
   async refresh(ctx: SessionContextLike): Promise<ProjectionResult> {
+    const generation = this.generation;
     const branch = ctx.sessionManager.getBranch();
     const leafId = ctx.sessionManager.getLeafId();
     const result = projectBranch(branch, this.state, {
@@ -185,14 +201,16 @@ export class SourcesController {
       allowPrivateHosts: this.config.allowPrivateHosts,
     });
     if (result.mode !== "unchanged" || result.leafId !== this.leafId) {
-      this.state = result.state;
+      const state = result.state;
       if (result.projectedEntryIds.length > 0) {
         const projected = new Set(result.projectedEntryIds);
-        await this.applyAssistantLinks(branch.filter((entry) => projected.has(entry.id)));
+        await this.applyAssistantLinks(state, branch.filter((entry) => projected.has(entry.id)), generation);
       }
+      if (generation !== this.generation) return result;
+      this.state = state;
       this.leafId = result.leafId;
       this.lastProjectedEntryId = result.leafId ?? undefined;
-      this.updateHud(ctx);
+      this.updateHud();
     }
     return result;
   }
@@ -241,6 +259,7 @@ export class SourcesController {
    * 分支跳转、fork、压缩与恢复仍走 refresh 的完整重建。
    */
   async onTurnEnd(event: TurnEndLike, ctx: SessionContextLike): Promise<void> {
+    const generation = this.generation;
     try {
       // Pi 只在能解析出持久化 ID 时加入 toolResultEntryIds；长度不一致时不能按索引归属。
       if (event.toolResultEntryIds.length !== event.toolResults.length) {
@@ -278,6 +297,7 @@ export class SourcesController {
       }
       if (event.message?.role === "assistant" && event.outcome === "completed") {
         const extract = await this.loadAssistantLinks();
+        if (generation !== this.generation) return;
         for (const observation of extract(event.message.content, {
           maxLinks: LIMITS.linksPerMessage,
           allowPrivateHosts: this.config.allowPrivateHosts,
@@ -292,8 +312,9 @@ export class SourcesController {
       this.pendingObservations.clear();
       this.leafId = ctx.sessionManager.getLeafId();
       this.lastProjectedEntryId = this.leafId ?? event.messageEntryId;
-      this.updateHud(ctx);
+      this.updateHud();
     } catch {
+      if (generation !== this.generation) return;
       this.diagnostics.adapterErrors += 1;
       this.pendingObservations.clear();
       await this.refresh(ctx);
@@ -347,20 +368,24 @@ export class SourcesController {
     }
   }
 
-  private updateHud(ctx: SessionContextLike): void {
-    if (ctx.mode !== "tui") return;
+  private updateHud(): void {
     const model = this.getHudModel();
     if (model.text === undefined) {
-      this.clearHud(ctx);
+      this.clearHud();
       return;
     }
-    ctx.ui.setWidget(HUD_KEY, [model.text]);
+    this.hud?.update({
+      total: model.counts.total,
+      accessed: model.counts.accessed,
+      cited: model.counts.cited,
+      icons: this.config.hudIcons,
+    });
     this.hudVisible = true;
   }
 
-  private clearHud(ctx: SessionContextLike): void {
-    if (ctx.mode !== "tui" || !this.hudVisible) return;
-    ctx.ui.setWidget(HUD_KEY, undefined);
+  private clearHud(): void {
+    if (!this.hudVisible) return;
+    this.hud?.clear();
     this.hudVisible = false;
   }
 }

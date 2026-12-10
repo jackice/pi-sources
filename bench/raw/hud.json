@@ -1,0 +1,38 @@
+{
+  "platform": "darwin",
+  "node": "25.9.0",
+  "model": {
+    "total": 2,
+    "accessed": 2,
+    "cited": 0,
+    "icons": true
+  },
+  "report": {
+    "uncached-20": {
+      "p50Us": 1.25,
+      "p95Us": 2.709,
+      "p99Us": 8.166,
+      "iterations": 1000
+    },
+    "uncached-80": {
+      "p50Us": 0.917,
+      "p95Us": 1.166,
+      "p99Us": 1.375,
+      "iterations": 1000
+    },
+    "uncached-120": {
+      "p50Us": 0.958,
+      "p95Us": 1.208,
+      "p99Us": 1.375,
+      "iterations": 1000
+    },
+    "cached": {
+      "p50Us": 0.125,
+      "p95Us": 0.167,
+      "p99Us": 0.291,
+      "iterations": 1000,
+      "layouts": 0,
+      "requestRenders": 0
+    }
+  }
+}

@@ -65,10 +65,10 @@ for (let cycle = 0; cycle < 100; cycle += 1) {
       getLeafId: () => null,
       getSessionId: () => `s${cycle}`,
     },
-    ui: { setWidget: () => {}, notify: () => {} },
+    ui: { notify: () => {} },
   };
   controller.onSessionStart(ctx);
-  controller.onSessionShutdown(ctx);
+  controller.onSessionShutdown();
   const panel = new SourcesPanel({
     state: emptySourcesState(),
     handlers: { onOpen: async () => ({ ok: true }), onCopy: async () => ({ ok: true }) },

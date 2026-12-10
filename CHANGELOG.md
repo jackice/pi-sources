@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — compact sources HUD
+
+- Replace the long `Sources (N) · …` line with a single-line HUD: book icon plus `Sources N`, with
+  full, compact, identity and `S:N` layouts selected by available width.
+- Add `hudIcons` (default `true`). `false` emits ASCII only, for terminals without a Nerd Font.
+- Register the widget once per mount and update it in place; theme changes re-color without
+  re-registering, and too-narrow widths hide only the HUD row until the terminal widens.
+- Add `pnpm test:hud:pty` (isolated tmux PTY) and `pnpm bench:hud` (uncached/cached render budget).
+
 ## 0.1.5 — unified pi-ui
 
 - Use `@jackice/pi-ui ^0.10.0` so Pi installations keep one UI copy alongside Gate/Subagents.

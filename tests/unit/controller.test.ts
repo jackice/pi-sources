@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DEFAULT_CONFIG, type SourcesConfig } from "../../src/pi/config.js";
-import { formatHud, SourcesController, type SessionContextLike } from "../../src/pi/controller.js";
+import { formatHud, SourcesController, type HudPort, type SessionContextLike } from "../../src/pi/controller.js";
+import type { HudRenderModel } from "../../src/ui/hud-layout.js";
 import { SOURCE_NAMESPACE, validateEnvelope } from "../../src/core/types.js";
 import type { ProjectionEntry } from "../../src/core/projection.js";
 
@@ -20,10 +21,8 @@ function workspace(): string {
 }
 
 function fakeContext(cwd: string, entries: ProjectionEntry[] = []): SessionContextLike & {
-  widgets: Map<string, string[] | undefined>;
   notices: string[];
 } {
-  const widgets = new Map<string, string[] | undefined>();
   const notices: string[] = [];
   return {
     cwd,
@@ -35,12 +34,40 @@ function fakeContext(cwd: string, entries: ProjectionEntry[] = []): SessionConte
       getSessionId: () => "session-1",
     },
     ui: {
-      setWidget: (key, content) => widgets.set(key, content),
       notify: (message) => notices.push(message),
     },
-    widgets,
     notices,
   };
+}
+
+interface HudSpy extends HudPort {
+  models: HudRenderModel[];
+  clears: number;
+}
+
+function hudSpy(): HudSpy {
+  return {
+    models: [],
+    clears: 0,
+    update(model) {
+      this.models.push(model);
+    },
+    clear() {
+      this.clears += 1;
+    },
+  };
+}
+
+function branchWithAssistant(uri: string): ProjectionEntry[] {
+  return [
+    envelopeEntry("e1", null, uri),
+    {
+      type: "message",
+      id: "e2",
+      parentId: "e1",
+      message: { role: "assistant", content: [{ type: "text", text: "no links" }] },
+    },
+  ];
 }
 
 function envelopeEntry(id: string, parentId: string | null, uri: string): ProjectionEntry {
@@ -213,8 +240,10 @@ describe("控制器", () => {
     const entries = [envelopeEntry("e1", null, "file:///tmp/a.md")];
     const controller = new SourcesController(DEFAULT_CONFIG);
     const ctx = fakeContext(cwd, entries);
+    const hud = hudSpy();
+    controller.attachHud(hud);
     await controller.onSessionStart(ctx);
-    expect(ctx.widgets.get("pi-sources")).toEqual([formatHud(controller.getCounts())]);
+    expect(hud.models).toEqual([{ total: 1, accessed: 1, cited: 0, icons: true }]);
     expect(formatHud({ total: 8, accessed: 5, cited: 3, discovered: 0 })).toBe("Sources (8) · 5 accessed · 3 linked");
     expect(formatHud({ total: 2, accessed: 2, cited: 0, discovered: 0 })).toBe("Sources (2) · 2 accessed · 0 linked");
   });
@@ -242,10 +271,13 @@ describe("控制器", () => {
     ];
     const controller = new SourcesController(DEFAULT_CONFIG);
     const ctx = fakeContext(workspace(), entries);
+    const hud = hudSpy();
+    controller.attachHud(hud);
     await controller.onSessionStart(ctx);
     expect(controller.getCounts()).toEqual({ total: 1, accessed: 0, cited: 0, discovered: 1 });
     expect(controller.getHudModel().text).toBeUndefined();
-    expect(ctx.widgets.get("pi-sources")).toBeUndefined();
+    expect(hud.models).toEqual([]);
+    expect(hud.clears).toBe(0);
   });
 
   it("enabled=false 停止新采集但保留历史投影", async () => {
@@ -274,15 +306,114 @@ describe("控制器", () => {
   it("会话切换后重新投影且不累积旧分支", async () => {
     const cwd = workspace();
     const controller = new SourcesController(DEFAULT_CONFIG);
+    const hud = hudSpy();
+    controller.attachHud(hud);
     const first = fakeContext(cwd, [envelopeEntry("a1", null, "file:///tmp/a.md")]);
-    controller.onSessionStart(first);
+    await controller.onSessionStart(first);
     expect(controller.getCounts().total).toBe(1);
 
-    controller.onSessionShutdown(first);
-    expect(first.widgets.get("pi-sources")).toBeUndefined();
+    controller.onSessionShutdown();
+    expect(hud.clears).toBe(1);
 
     const second = fakeContext(cwd, [envelopeEntry("b1", null, "file:///tmp/b.md")]);
-    controller.onSessionStart(second);
+    await controller.onSessionStart(second);
     expect([...controller.getState().records.values()].map((record) => record.uri)).toEqual(["file:///tmp/b.md"]);
+  });
+
+  it("V07: hud=false 或仅 discovered 且关闭显示时清除不出 HUD", async () => {
+    const hidden = new SourcesController({ ...DEFAULT_CONFIG, hud: false });
+    const hiddenHud = hudSpy();
+    hidden.attachHud(hiddenHud);
+    await hidden.onSessionStart(fakeContext(workspace(), [envelopeEntry("e1", null, "file:///tmp/a.md")]));
+    expect(hiddenHud.models).toEqual([]);
+    expect(hiddenHud.clears).toBe(0);
+
+    const discovered = new SourcesController({ ...DEFAULT_CONFIG, includeDiscovered: true });
+    const discoveredHud = hudSpy();
+    discovered.attachHud(discoveredHud);
+    const entries: ProjectionEntry[] = [
+      {
+        type: "message",
+        id: "d1",
+        parentId: null,
+        message: {
+          role: "toolResult",
+          toolName: "bash",
+          isError: false,
+          details: {
+            [SOURCE_NAMESPACE]: {
+              version: 1,
+              observations: [
+                { kind: "web", uri: "https://example.com/d", evidence: "discovered", adapter: "surf" },
+              ],
+            },
+          },
+        },
+      },
+    ];
+    await discovered.onSessionStart(fakeContext(workspace(), entries));
+    expect(discoveredHud.models).toEqual([{ total: 1, accessed: 0, cited: 0, icons: true }]);
+  });
+
+  it("V08: 相同 model 不重复刷新，变化只更新模型", async () => {
+    const controller = new SourcesController(DEFAULT_CONFIG);
+    const hud = hudSpy();
+    controller.attachHud(hud);
+    const ctx = fakeContext(workspace(), [envelopeEntry("a1", null, "file:///tmp/a.md")]);
+    await controller.onSessionStart(ctx);
+    expect(hud.models).toHaveLength(1);
+    await controller.refresh(ctx);
+    expect(hud.models).toHaveLength(1);
+    controller.onSessionShutdown();
+    expect(hud.clears).toBe(1);
+    controller.onSessionShutdown();
+    expect(hud.clears).toBe(1);
+  });
+
+  it("V09/4.3: 旧 refresh 在 await 后不污染新会话", async () => {
+    const controller = new SourcesController({ ...DEFAULT_CONFIG, allowPrivateHosts: true });
+    const hud = hudSpy();
+    controller.attachHud(hud);
+    await controller.onSessionStart(fakeContext(workspace()));
+
+    const pending = controller.refresh(fakeContext(workspace(), branchWithAssistant("file:///tmp/a.md")));
+    controller.onSessionShutdown();
+    const bCtx = fakeContext(workspace(), [envelopeEntry("b1", null, "file:///tmp/b.md")]);
+    await controller.onSessionStart(bCtx);
+    const afterB = hud.models.length;
+    await pending;
+
+    expect([...controller.getState().records.values()].map((record) => record.uri)).toEqual(["file:///tmp/b.md"]);
+    expect(hud.models).toHaveLength(afterB);
+    expect(hud.models.at(-1)).toEqual({ total: 1, accessed: 1, cited: 0, icons: true });
+  });
+
+  it("V09/4.3: 旧 turn_end 失败不触发对新会话的 refresh", async () => {
+    const controller = new SourcesController({ ...DEFAULT_CONFIG, allowPrivateHosts: true });
+    const hud = hudSpy();
+    controller.attachHud(hud);
+    const aCtx = fakeContext(workspace());
+    await controller.onSessionStart(aCtx);
+    (controller as unknown as { loadAssistantLinks: () => Promise<never> }).loadAssistantLinks = () =>
+      Promise.reject(new Error("boom"));
+
+    const pending = controller.onTurnEnd(
+      {
+        outcome: "completed",
+        messageEntryId: "a1",
+        toolResultEntryIds: [],
+        message: { role: "assistant", content: [] },
+        toolResults: [],
+      },
+      aCtx,
+    );
+    controller.onSessionShutdown();
+    const bCtx = fakeContext(workspace(), [envelopeEntry("b1", null, "file:///tmp/b.md")]);
+    await controller.onSessionStart(bCtx);
+    const afterB = hud.models.length;
+    await pending;
+
+    expect([...controller.getState().records.values()].map((record) => record.uri)).toEqual(["file:///tmp/b.md"]);
+    expect(hud.models).toHaveLength(afterB);
   });
 });

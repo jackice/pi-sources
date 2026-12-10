@@ -34,7 +34,7 @@ function context(entries: ProjectionEntry[] = []): SessionContextLike {
       getLeafId: () => entries.at(-1)?.id ?? null,
       getSessionId: () => "s",
     },
-    ui: { setWidget: () => {}, notify: () => {} },
+    ui: { notify: () => {} },
   };
 }
 

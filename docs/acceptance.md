@@ -40,10 +40,10 @@ was not executed), BLOCKED (host capability absent), PENDING (review/release ste
 | A30 | PASS | `tests/unit/controller.test.ts`, `tests/security/review-regressions.test.ts` | duplicate namespace, invalid details, no phantom observation; throwing adapter not injected |
 | A31 | PASS | `docs/evidence/adapter-toggle.txt`, `docs/evidence/tui-adapter-toggle-resume.txt` | disabled adapters wrote no envelope; re-enabled run collected; reopened session shows 1 source |
 | A32 | PASS | `docs/evidence/request-ab.md` | 3/3 normalized requests identical, no envelope in model context |
-| A33 | PASS | `docs/evidence/tui-panel.txt` | HUD hidden for empty/discovered-only (unit), shown as `Sources (3) · 2 accessed · 1 linked` in TUI |
+| A33 | PASS | `docs/evidence/tui-panel.txt` | HUD hidden for empty/discovered-only (unit), shown as `Sources 3 │ 2 accessed · 1 linked` in TUI (v0.2.0 layout) |
 | A34 | PASS | `docs/evidence/tui-panel.txt`, `docs/evidence/tui-search.txt`, `docs/evidence/tui-search-exit.txt` | Tab filter, `/` search `codex`, empty result, Esc exits search in a real PTY |
 | A35 | PASS | `tests/unit/view.test.ts` | widths 0/1/2/20/40/80/120, CJK/emoji/ANSI |
-| A36 | PASS | `docs/evidence/tui-coexist-todo.txt` | Goal status, session TODO tree, Sources HUD and footer render together in a real TUI; theme switching not exercised |
+| A36 | PASS | `docs/evidence/tui-coexist-todo.txt` | Goal status, session TODO tree, Sources HUD and footer render together in a real TUI; HUD theme switching is exercised in `docs/evidence/hud-0.2.0.md` |
 | A37 | PASS | `tests/unit/view.test.ts`, `docs/evidence/tui-panel.txt` | empty, no-match and limit text |
 | A38 | PASS | `tests/unit/actions.test.ts` | platform `open` mock receives only the URL via argv; local file revalidation and protocol rejection covered |
 | A39 | PASS | `tests/unit/actions.test.ts` | platform `pbcopy` mock receives exact URL via stdin; missing tool returns failure |

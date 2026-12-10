@@ -6,9 +6,21 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const hashline = join(process.env.HOME ?? "", ".pi/agent/npm/node_modules/@jackice/hashline/index.ts");
-const toolUi = join(process.env.HOME ?? "", ".pi/agent/npm/node_modules/@jackice/pi-tool-ui/dist/index.js");
-const enabled = existsSync(hashline) && existsSync(toolUi) && process.env.RUN_PI_COMPAT === "1";
+const enabled = process.env.RUN_PI_COMPAT === "1";
+
+function requiredEntry(name: string, value: string | undefined): string {
+  if (!value || !existsSync(value)) {
+    throw new Error(`RUN_PI_COMPAT=1 需要 ${name} 指向已安装扩展入口的绝对路径；当前值：${value ?? "<未设置>"}`);
+  }
+  return value;
+}
+
+const hashline = enabled
+  ? requiredEntry("PI_SOURCES_TEST_HASHLINE_ENTRY", process.env.PI_SOURCES_TEST_HASHLINE_ENTRY)
+  : "";
+const toolUi = enabled
+  ? requiredEntry("PI_SOURCES_TEST_TOOL_UI_ENTRY", process.env.PI_SOURCES_TEST_TOOL_UI_ENTRY)
+  : "";
 const work = enabled ? mkdtempSync(join(tmpdir(), "pi-sources-compat-")) : "";
 
 afterAll(() => {

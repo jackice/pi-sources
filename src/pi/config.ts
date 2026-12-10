@@ -8,6 +8,8 @@ import { LIMITS } from "../core/types.js";
 export interface SourcesConfig {
   enabled: boolean;
   hud: boolean;
+  /** false 时 HUD 只输出 ASCII，不出现 PUA 字形。 */
+  hudIcons: boolean;
   includeDiscovered: boolean;
   adapters: {
     surf: boolean;
@@ -22,6 +24,7 @@ export interface SourcesConfig {
 export const DEFAULT_CONFIG: SourcesConfig = {
   enabled: true,
   hud: true,
+  hudIcons: true,
   includeDiscovered: false,
   adapters: { surf: true, document: true },
   denyHosts: [],
@@ -61,7 +64,7 @@ function parseDetailed(raw: unknown): ParsedConfig {
   }
   let invalid = false;
   if (raw.adapters !== undefined && !isPlainRecord(raw.adapters)) invalid = true;
-  for (const key of ["enabled", "hud", "includeDiscovered"] as const) {
+  for (const key of ["enabled", "hud", "hudIcons", "includeDiscovered"] as const) {
     if (raw[key] !== undefined && typeof raw[key] !== "boolean") invalid = true;
   }
   const adapters = isPlainRecord(raw.adapters) ? raw.adapters : {};
@@ -92,6 +95,7 @@ function parseDetailed(raw: unknown): ParsedConfig {
   const config: SourcesConfig = {
     enabled: asBoolean(raw.enabled, DEFAULT_CONFIG.enabled),
     hud: asBoolean(raw.hud, DEFAULT_CONFIG.hud),
+    hudIcons: asBoolean(raw.hudIcons, DEFAULT_CONFIG.hudIcons),
     includeDiscovered: asBoolean(raw.includeDiscovered, DEFAULT_CONFIG.includeDiscovered),
     adapters: {
       surf: asBoolean(adapters.surf, DEFAULT_CONFIG.adapters.surf),

@@ -1,6 +1,6 @@
 {
   "name": "@jackice/pi-sources",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "Persisted source tracking for Pi sessions: web, Surf, GitHub and local documents.",
   "type": "module",
   "license": "MIT",
@@ -38,6 +38,8 @@
     "test:integration": "RUN_PI_INTEGRATION=1 vitest run tests/integration",
     "test:compat": "RUN_PI_COMPAT=1 vitest run tests/compat",
     "bench": "tsx tests/bench/run.ts",
+    "test:hud:pty": "node scripts/hud-pty.mjs",
+    "bench:hud": "tsx tests/bench/hud.ts",
     "prepack": "pnpm build",
     "bench:heap": "node --expose-gc --import tsx tests/bench/heap.ts",
     "bench:startup": "node scripts/p0/bench-startup.mjs"

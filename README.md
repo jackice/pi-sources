@@ -68,6 +68,23 @@ tests.
 Commands and the HUD are registered only in TUI mode. Print/JSON/RPC sessions still collect
 records; they never emit UI records.
 
+## HUD
+
+The HUD is one line above the editor and never takes mouse input; `/sources` opens the details.
+It registers once per mount and updates in place. The layout is chosen from the full unstyled
+text by available width:
+
+| Width budget | With icons (`hudIcons: true`, default) | ASCII (`hudIcons: false`) |
+|---|---|---|
+| full | `[book] Sources 2 │ 2 accessed · 0 linked` | `Sources 2 \| 2 accessed / 0 linked` |
+| compact | `[book] Sources 2 │ A:2 · L:0` | `Sources 2 \| A:2 / L:0` |
+| identity | `[book] Sources 2` | `Sources 2` |
+| minimum | `S:2` | `S:2` |
+
+Too narrow for `S:2` hides only the HUD row; widening restores it without re-registering. The book
+glyph is accent-colored, `Sources N` is normal text, secondary counts and separators are muted.
+`hudIcons: false` emits no private-use glyphs, for terminals without a Nerd Font.
+
 ## Configuration
 
 Optional file: `$PI_CODING_AGENT_DIR/pi-sources.json` (default `~/.pi/agent/pi-sources.json`).
@@ -76,6 +93,7 @@ Optional file: `$PI_CODING_AGENT_DIR/pi-sources.json` (default `~/.pi/agent/pi-s
 {
   "enabled": true,
   "hud": true,
+  "hudIcons": true,
   "includeDiscovered": false,
   "adapters": { "surf": true, "document": true },
   "denyHosts": ["internal.example"],
@@ -84,7 +102,8 @@ Optional file: `$PI_CODING_AGENT_DIR/pi-sources.json` (default `~/.pi/agent/pi-s
 ```
 
 Invalid JSON or values fall back to safe defaults with one TUI warning. `enabled: false` stops new
-collection but existing branch sources remain browsable.
+collection but existing branch sources remain browsable. `hud: false` hides the HUD; `hudIcons:
+false` keeps the HUD but uses ASCII. Both are read at startup, so restart Pi after editing.
 
 ## Privacy and limits
 
@@ -123,6 +142,9 @@ RUN_PI_COMPAT=1 pnpm test:compat
 pnpm bench
 pnpm bench:heap
 pnpm bench:startup
+pnpm bench:hud
+# 需要已安装候选包与真实 Pi：
+# PI_SOURCES_TEST_PACKAGE_DIR=... PI_SOURCES_TEST_PI_BIN=... PI_SOURCES_TEST_FIXTURE_DIR=... pnpm test:hud:pty
 ```
 
 See `docs/architecture.md`, `docs/compatibility.md`, `docs/acceptance.md` and `bench/report.md`.
