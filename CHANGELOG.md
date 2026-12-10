@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 — dependency manifest
+
+- Remove the unused `typebox` peer declaration; runtime imports and HUD behavior are unchanged.
+
 ## 0.2.0 — compact sources HUD
 
 - Replace the long `Sources (N) · …` line with a single-line HUD: book icon plus `Sources N`, with
