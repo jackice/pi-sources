@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — unified pi-ui
+
+- Use `@jackice/pi-ui ^0.11.6` so Pi installations keep one UI copy alongside Gate/Subagents, and the HUD renders through the 0.11.6 build.
+
 ## 0.2.1 — dependency manifest
 
 - Remove the unused `typebox` peer declaration; runtime imports and HUD behavior are unchanged.

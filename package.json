@@ -1,6 +1,6 @@
 {
   "name": "@jackice/pi-sources",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Persisted source tracking for Pi sessions: web, Surf, GitHub and local documents.",
   "type": "module",
   "license": "MIT",
@@ -45,7 +45,7 @@
     "bench:startup": "node scripts/p0/bench-startup.mjs"
   },
   "dependencies": {
-    "@jackice/pi-ui": "^0.10.0",
+    "@jackice/pi-ui": "^0.11.6",
     "mdast-util-from-markdown": "^2.1.0"
   },
   "peerDependencies": {
@@ -55,7 +55,7 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",
     "@earendil-works/pi-tui": "1.7.0",
-    "@jackice/pi-ui": "^0.10.0",
+    "@jackice/pi-ui": "^0.11.6",
     "@types/node": "^24.0.0",
     "oxlint": "1.95.0",
     "tsx": "^4.20.0",
