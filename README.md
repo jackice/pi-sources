@@ -145,7 +145,7 @@ pnpm bench
 pnpm bench:heap
 pnpm bench:startup
 pnpm bench:hud
-# 需要已安装候选包与真实 Pi：
+# Requires an installed candidate package and a real Pi:
 # PI_SOURCES_TEST_PACKAGE_DIR=... PI_SOURCES_TEST_PI_BIN=... PI_SOURCES_TEST_FIXTURE_DIR=... pnpm test:hud:pty
 ```
 
