@@ -37,7 +37,13 @@ export interface HudBinding {
 }
 
 function sameModel(a: HudRenderModel, b: HudRenderModel): boolean {
-  return a.total === b.total && a.accessed === b.accessed && a.cited === b.cited && a.icons === b.icons;
+  return (
+    a.total === b.total &&
+    (a.attached ?? 0) === (b.attached ?? 0) &&
+    a.accessed === b.accessed &&
+    a.cited === b.cited &&
+    a.icons === b.icons
+  );
 }
 
 class HudWidget implements HudComponent {

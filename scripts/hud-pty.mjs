@@ -8,6 +8,7 @@
  *   PI_SOURCES_TEST_PI_BIN       可执行 Pi 绝对路径
  *   PI_SOURCES_TEST_FIXTURE_DIR  本次临时 fixture 根目录
  */
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -39,7 +40,7 @@ function resolveInputs() {
   return { packageDir, piBin, fixtureDir };
 }
 
-function writeFixture(fixtureDir, withSources, packageDir, config) {
+function writeFixture(fixtureDir, withSources, packageDir, config, withMedia = false) {
   const docs = join(fixtureDir, "docs");
   const sessions = join(fixtureDir, "sessions");
   const agent = join(fixtureDir, "agent");
@@ -86,6 +87,51 @@ function writeFixture(fixtureDir, withSources, packageDir, config) {
         }),
       );
     }
+  }
+  if (withMedia) {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAAMIM////ZwAAHu8E/KPItPcAAAAASUVORK5CYII=";
+    const sha = createHash("sha256").update(Buffer.from(png, "base64")).digest("hex");
+    const userIndex = lines.length;
+    lines.push(
+      JSON.stringify({
+        type: "message",
+        id: `u${userIndex}`,
+        parentId: withSources ? `m${userIndex - 1}` : null,
+        timestamp: "2026-12-10T00:00:03.000Z",
+        message: {
+          role: "user",
+          content: [
+            { type: "text", text: "media fixture" },
+            { type: "image", mimeType: "image/png", data: png },
+          ],
+          timestamp: 1796860803000,
+        },
+      }),
+    );
+    lines.push(
+      JSON.stringify({
+        type: "custom",
+        id: `c${userIndex + 1}`,
+        parentId: `u${userIndex}`,
+        timestamp: "2026-12-10T00:00:04.000Z",
+        customType: "pi-prompt.attachments",
+        data: {
+          version: 1,
+          userEntryId: `u${userIndex}`,
+          attachments: [
+            {
+              imageIndex: 0,
+              kind: "image",
+              title: "Clipboard image",
+              mimeType: "image/png",
+              imageSha256: sha,
+              width: 2,
+              height: 2,
+            },
+          ],
+        },
+      }),
+    );
   }
   const sessionPath = join(sessions, "hud-pty.jsonl");
   writeFileSync(sessionPath, `${lines.join("\n")}\n`);
@@ -155,9 +201,20 @@ function runSession(server, session, command, env, steps, log) {
   for (const step of steps) {
     if (step.command) {
       tmux(server, ["send-keys", "-t", session, "-l", step.command]);
-      tmux(server, ["send-keys", "-t", session, "Enter"]);
+      for (let index = 0; index < (step.enter ?? 1); index += 1) {
+        tmux(server, ["send-keys", "-t", session, "Enter"]);
+        if (index + 1 < (step.enter ?? 1)) sleep(150);
+      }
       waitForFrame(server, session, (text) => text.includes(step.expect));
       log.push(`PASS command=${JSON.stringify(step.command)} expect=${JSON.stringify(step.expect)}`);
+      continue;
+    }
+    if (step.keys) {
+      for (const key of step.keys) tmux(server, ["send-keys", "-t", session, key]);
+      if (step.expect) {
+        waitForFrame(server, session, (text) => text.includes(step.expect));
+        log.push(`PASS keys=${JSON.stringify(step.keys)} expect=${JSON.stringify(step.expect)}`);
+      }
       continue;
     }
     tmux(server, ["resize-window", "-t", session, "-x", String(step.width), "-y", "40"]);
@@ -204,6 +261,30 @@ function main() {
         ],
       },
       { name: "empty", withSources: false, config: {}, steps: [{ width: 120, expected: undefined }] },
+      {
+        name: "media",
+        withSources: true,
+        withMedia: true,
+        config: {},
+        steps: [
+          { width: 120, expected: `${GLYPH} Sources 3 │ 1 attached · 2 accessed · 0 linked` },
+          { width: 27, expected: `${GLYPH} Sources 3 │ T:1 A:2 L:0` },
+          { width: 20, expected: `${GLYPH} Sources 3` },
+          { command: "/sources status", expect: "Attached: 1" },
+        ],
+      },
+      {
+        name: "media-panel",
+        withSources: true,
+        withMedia: true,
+        config: {},
+        steps: [
+          { command: "/sources", enter: 2, expect: "Clipboard image" },
+          { keys: [], expect: "Size: 2×2" },
+          { keys: ["Tab"], expect: "[Attached]" },
+          { keys: ["Enter"], expect: "Attachment details only" },
+        ],
+      },
     ];
     const version = execFileSync(inputs.piBin, ["--version"], { encoding: "utf8" }).trim();
     log.push(`pi=${version} package=${inputs.packageDir}`);
@@ -213,6 +294,7 @@ function main() {
         testCase.withSources,
         inputs.packageDir,
         testCase.config,
+        testCase.withMedia === true,
       );
       const command = [
         inputs.piBin,

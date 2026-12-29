@@ -14,6 +14,7 @@ export function statusText(controller: SourcesController): string {
   const adapters = controller.config.adapters;
   return [
     `Sources: ${counts.total} unique`,
+    `Attached: ${counts.attached}`,
     `Accessed: ${counts.accessed} · Linked: ${counts.cited} · Discovered: ${counts.discovered}`,
     `Adapters: ${[adapters.surf ? "surf" : "", adapters.document ? "document" : ""].filter(Boolean).join(",") || "none"}`,
     "Coverage: Surf wrapper + local Markdown; web search and GitHub tools are unsupported on Pi.",
@@ -50,6 +51,9 @@ export function registerSourcesCommand(pi: ExtensionAPI, controller: SourcesCont
           state: controller.getState(),
           handlers: {
             onOpen: async (record) => {
+              if (record.kind === "image" || record.kind === "video" || record.uri.startsWith("attachment:")) {
+                return { ok: false, reason: "attachment_detail_only" };
+              }
               let protocol: string;
               try {
                 protocol = new URL(record.uri).protocol;

@@ -244,8 +244,8 @@ describe("控制器", () => {
     controller.attachHud(hud);
     await controller.onSessionStart(ctx);
     expect(hud.models).toEqual([{ total: 1, accessed: 1, cited: 0, icons: true }]);
-    expect(formatHud({ total: 8, accessed: 5, cited: 3, discovered: 0 })).toBe("Sources (8) · 5 accessed · 3 linked");
-    expect(formatHud({ total: 2, accessed: 2, cited: 0, discovered: 0 })).toBe("Sources (2) · 2 accessed · 0 linked");
+    expect(formatHud({ total: 8, attached: 0, accessed: 5, cited: 3, discovered: 0 })).toBe("Sources (8) · 5 accessed · 3 linked");
+    expect(formatHud({ total: 2, attached: 0, accessed: 2, cited: 0, discovered: 0 })).toBe("Sources (2) · 2 accessed · 0 linked");
   });
 
   it("A33: 仅有 discovered 时 HUD 隐藏，面板仍可查看", async () => {
@@ -274,7 +274,7 @@ describe("控制器", () => {
     const hud = hudSpy();
     controller.attachHud(hud);
     await controller.onSessionStart(ctx);
-    expect(controller.getCounts()).toEqual({ total: 1, accessed: 0, cited: 0, discovered: 1 });
+    expect(controller.getCounts()).toEqual({ total: 1, attached: 0, accessed: 0, cited: 0, discovered: 1 });
     expect(controller.getHudModel().text).toBeUndefined();
     expect(hud.models).toEqual([]);
     expect(hud.clears).toBe(0);

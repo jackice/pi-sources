@@ -3,12 +3,13 @@ import { BORDERS, displayWidth, fitLine, sanitizeText, truncate } from "@jackice
 import type { SourceRecord, SourcesState } from "../core/types.js";
 import type { ActionResult } from "./actions.js";
 
-export type SourceFilter = "all" | "accessed" | "cited" | "discovered";
+export type SourceFilter = "all" | "attached" | "accessed" | "cited" | "discovered";
 
-export const FILTERS: readonly SourceFilter[] = ["all", "accessed", "cited", "discovered"];
+export const FILTERS: readonly SourceFilter[] = ["all", "attached", "accessed", "cited", "discovered"];
 
 const FILTER_LABELS: Readonly<Record<SourceFilter, string>> = {
   all: "All",
+  attached: "Attached",
   accessed: "Accessed",
   cited: "Linked",
   discovered: "Discovered",
@@ -20,6 +21,8 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   document: "Docs",
   mcp: "MCP",
   memory: "Memory",
+  image: "▧ Image",
+  video: "▶ Video",
 };
 
 export function filterSources(
@@ -58,11 +61,13 @@ export function sourceLabel(record: SourceRecord): string {
 export function primaryStatus(record: SourceRecord): string {
   if (record.evidence.has("accessed")) return "Accessed";
   if (record.evidence.has("cited")) return "Linked";
+  if (record.evidence.has("attached")) return "Attached";
   return "Discovered";
 }
 
 function evidenceSummary(record: SourceRecord): string {
   const parts: string[] = [];
+  if (record.evidence.has("attached")) parts.push("attached");
   if (record.evidence.has("accessed")) parts.push("accessed");
   if (record.evidence.has("cited")) parts.push("linked");
   if (record.evidence.has("discovered")) parts.push("discovered");
@@ -138,8 +143,30 @@ export function renderPanel(options: PanelOptions): string[] {
   const selected = options.records[options.selected];
   lines.push(innerLine("", width));
   if (selected) {
-    lines.push(innerLine(sanitizeText(`URL: ${selected.uri}`), width));
-    if (width >= 60) {
+    const media = selected.kind === "image" || selected.kind === "video";
+    lines.push(innerLine(sanitizeText(`${media ? "Ref" : "URL"}: ${selected.uri}`), width));
+    if (media) {
+      const nameLine = [
+        `Name: ${sourceLabel(selected)}`,
+        `Type: ${KIND_LABELS[selected.kind] ?? selected.kind}`,
+        `Evidence: ${evidenceSummary(selected)}`,
+        `Observations: ${selected.observationCount}`,
+      ].join("  ");
+      lines.push(innerLine(sanitizeText(nameLine), width));
+      const geometryLine = [
+        ...(selected.width !== undefined && selected.height !== undefined
+          ? [`Size: ${selected.width}×${selected.height}`]
+          : []),
+        ...(selected.mimeType === undefined ? [] : [`MIME: ${selected.mimeType}`]),
+        ...(selected.durationSeconds === undefined ? [] : [`Duration: ${selected.durationSeconds}s`]),
+        ...(selected.frameCount === undefined ? [] : [`Frames: ${selected.frameCount}`]),
+        ...(selected.anonymous === true ? ["Anonymous"] : []),
+      ].join("  ");
+      if (geometryLine.length > 0) lines.push(innerLine(sanitizeText(geometryLine), width));
+      if (selected.revision !== undefined) {
+        lines.push(innerLine(sanitizeText(`Revision: ${selected.revision}`), width));
+      }
+    } else if (width >= 60) {
       const details = [
         `Kind: ${KIND_LABELS[selected.kind] ?? selected.kind}`,
         `Evidence: ${evidenceSummary(selected)}`,
@@ -347,6 +374,11 @@ export class SourcesPanel {
   private openSelected(): void {
     const record = this.filtered()[this.selected];
     if (!record) return;
+    if (record.kind === "image" || record.kind === "video" || record.uri.startsWith("attachment:")) {
+      this.statusMessage = "Attachment details only";
+      this.bump();
+      return;
+    }
     void this.handlers.onOpen(record).then((result) => {
       this.statusMessage = result.ok ? "" : `Open failed: ${result.reason}`;
       this.bump();

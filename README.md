@@ -31,10 +31,11 @@ pi install npm:@jackice/pi-sources@stable
 | Surf location through `pi-sources-surf locate` | `bash` tool result parsing | `discovered` |
 | Local Markdown read by Pi's `read` tool | pre-read path binding + post-read identity check | `accessed` |
 | Explicit Markdown links in committed assistant text | Markdown AST, code excluded | `cited` |
+| User image attachments in persisted user messages | bounded image block hashing + optional `pi-prompt.attachments` custom metadata | `attached` (anonymous fallback when metadata is missing/rejected) |
 
-Everything is attached to the real `toolResult` as `details["pi-sources"]`, so branch, fork and
-compaction behavior follows Pi's own session tree. Nothing is written to the model prompt or a
-separate file.
+Tool sources are attached to the real `toolResult` as `details["pi-sources"]`; optional media
+metadata is stored in the versioned `pi-prompt.attachments` custom entry and never changes the
+model-visible prompt. Branch, fork and compaction behavior follows Pi's own session tree.
 
 ## Surf wrapper
 
@@ -60,8 +61,8 @@ tests.
 
 ## Commands
 
-- `/sources` — interactive TUI list. Tabs filter All/Accessed/Linked/Discovered, `/` searches,
-  Enter opens, `y` copies, Esc exits search then closes.
+- `/sources` — interactive TUI list. Tabs filter All/Attached/Accessed/Linked/Discovered, `/` searches,
+  Enter opens URL sources and shows details only for attachments, `y` copies, Esc exits search then closes.
 - `/sources status` — counts, enabled adapters, limits and diagnostics.
 - `/sources help` — usage.
 
@@ -76,8 +77,8 @@ text by available width:
 
 | Width budget | With icons (`hudIcons: true`, default) | ASCII (`hudIcons: false`) |
 |---|---|---|
-| full | `[book] Sources 2 │ 2 accessed · 0 linked` | `Sources 2 \| 2 accessed / 0 linked` |
-| compact | `[book] Sources 2 │ A:2 · L:0` | `Sources 2 \| A:2 / L:0` |
+| full | `[book] Sources 8 │ 2 attached · 6 accessed · 3 linked` (without attached: old layout) | `Sources 8 \| 2 attached / 6 accessed / 3 linked` |
+| compact | `[book] Sources 8 │ T:2 A:6 L:3` (without attached: `A:2 · L:0`) | `Sources 8 \| T:2 A:6 L:3` |
 | identity | `[book] Sources 2` | `Sources 2` |
 | minimum | `S:2` | `S:2` |
 
@@ -108,6 +109,7 @@ false` keeps the HUD but uses ASCII. Both are read at startup, so restart Pi aft
 ## Privacy and limits
 
 - Only normalized URIs, sanitized titles/locators, revisions and evidence kinds are stored.
+- Attachment metadata is read only from the `pi-prompt.attachments` custom entry; historical user images without valid metadata stay as anonymous `attached` sources. Attachment URIs are never opened with the OS open handler.
 - URLs with userinfo, non-http(s) schemes, sensitive query keys, sensitive fragments, loopback or
   private hosts are rejected before persistence.
 - Local reads must stay inside the session cwd, be regular Markdown files, avoid symlink parents

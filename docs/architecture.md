@@ -22,9 +22,11 @@ flowchart LR
 
 ## ADRs
 
-**ADR-001 — attach to the real toolResult.** Sources live in
-`details["pi-sources"] = {version, observations, omitted?}`. A separate custom entry could bind to
-the wrong leaf under parallel execution, so it is not used.
+**ADR-001 — tool sources attach to the real toolResult; media metadata uses a versioned custom entry.**
+Tool/document/web/GitHub sources live in `details["pi-sources"] = {version, observations, omitted?}`.
+User media provenance is a separate `pi-prompt.attachments` custom entry that only upgrades the
+stable `attachment://<userEntryId>/<imageIndex>` record of an earlier persisted user image. The old
+V1 envelope closed kinds/evidence sets are unchanged; media cannot be forged through V1.
 
 **ADR-002 — persisted branch messages are the source of truth.** The in-memory record map is a
 cache. Envelopes are replayed from `toolResult` entries; assistant citations are re-derived from

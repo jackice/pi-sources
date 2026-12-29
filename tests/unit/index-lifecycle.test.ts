@@ -162,7 +162,7 @@ describe("扩展生命周期归属", () => {
     expect(afterB).toContain("1 accessed · 0 linked");
     expect(state.factoryCalls).toBe(1);
 
-    bEntries.push(assistant("b2", "b1", "no links"));
+    bEntries.push(assistant("b2", "b1", "[b](https://example.com/b)"));
     await handlers.get("turn_end")?.(
       {
         outcome: "completed",

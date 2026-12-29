@@ -1,5 +1,14 @@
-import { SOURCE_NAMESPACE, type SourcesState, emptySourcesState, validateEnvelope } from "./types.js";
-import { applyEnvelope } from "./registry.js";
+import {
+  ATTACHMENT_ANONYMOUS_TITLE,
+  ATTACHMENT_CUSTOM_TYPE,
+  AttachmentMediaCache,
+  attachmentUri,
+  mediaSourceId,
+  parseUserImages,
+  validateAttachmentEntry,
+} from "../adapters/attachment.js";
+import { LIMITS, SOURCE_NAMESPACE, type SourceObservationV1, type SourcesState, cloneSourcesState, emptySourcesState, validateEnvelope } from "./types.js";
+import { applyAttachmentRecord, applyEnvelope, applyObservation } from "./registry.js";
 import { isPlainRecord } from "./guards.js";
 
 /** 投影所需的最小 session entry 形状；Pi 的 SessionEntry 结构兼容。 */
@@ -8,6 +17,8 @@ export interface ProjectionEntry {
   id: string;
   parentId: string | null;
   message?: unknown;
+  customType?: unknown;
+  data?: unknown;
 }
 
 export interface ProjectionOptions {
@@ -15,6 +26,9 @@ export interface ProjectionOptions {
   lastProjectedEntryId?: string;
   maxSources?: number;
   allowPrivateHosts?: boolean;
+  mediaCache?: AttachmentMediaCache;
+  assistantLinks?: (content: unknown, options: { maxLinks?: number; allowPrivateHosts?: boolean }) => SourceObservationV1[];
+  isDenied?: (uri: string) => boolean;
 }
 
 export interface ProjectionResult {
@@ -42,6 +56,113 @@ function branchChain(entries: readonly ProjectionEntry[], leafId: string | null)
   return chain.reverse();
 }
 
+function applyUserMessage(state: SourcesState, entry: ProjectionEntry, options: ProjectionOptions): void {
+  if (!isPlainRecord(entry.message) || entry.message.role !== "user") return;
+  const parsed = parseUserImages(entry.id, entry.message.content, options.mediaCache);
+  state.rejectedObservations += parsed.rejected;
+  for (const image of parsed.images) {
+    const uri = attachmentUri(entry.id, image.imageIndex);
+    applyAttachmentRecord(
+      state,
+      {
+        id: mediaSourceId(uri),
+        uri,
+        kind: "image",
+        title: ATTACHMENT_ANONYMOUS_TITLE,
+        revision: image.imageSha256,
+        mimeType: image.mimeType,
+        anonymous: true,
+      },
+      {
+        entryId: entry.id,
+        ...(options.maxSources === undefined ? {} : { maxSources: options.maxSources }),
+      },
+    );
+  }
+}
+
+function applyAttachmentEntry(
+  state: SourcesState,
+  entry: ProjectionEntry,
+  chain: readonly ProjectionEntry[],
+  index: number,
+  options: ProjectionOptions,
+): void {
+  if (entry.type !== "custom" || entry.customType !== ATTACHMENT_CUSTOM_TYPE) return;
+  const metadata = validateAttachmentEntry(entry.data);
+  if (!metadata) {
+    state.rejectedObservations += 1;
+    return;
+  }
+  let userEntry: ProjectionEntry | undefined;
+  for (let position = 0; position < index; position += 1) {
+    const candidate = chain[position];
+    if (!candidate || candidate.id !== metadata.userEntryId) continue;
+    if (candidate.type === "message" && isPlainRecord(candidate.message) && candidate.message.role === "user") {
+      userEntry = candidate;
+    }
+    break;
+  }
+  if (!userEntry || !isPlainRecord(userEntry.message)) {
+    state.rejectedObservations += metadata.attachments.length;
+    return;
+  }
+  const actualImages = parseUserImages(userEntry.id, userEntry.message.content, options.mediaCache).images;
+  const matched: Array<{ item: (typeof metadata.attachments)[number] }> = [];
+  for (const item of metadata.attachments) {
+    const actual = actualImages.find((image) => image.imageIndex === item.imageIndex);
+    if (!actual || actual.mimeType !== item.mimeType || actual.imageSha256 !== item.imageSha256) {
+      state.rejectedObservations += 1;
+      continue;
+    }
+    matched.push({ item });
+  }
+  if (matched.length !== metadata.attachments.length) return;
+  for (const { item } of matched) {
+    const uri = attachmentUri(userEntry.id, item.imageIndex);
+    applyAttachmentRecord(
+      state,
+      {
+        id: mediaSourceId(uri),
+        uri,
+        kind: item.kind,
+        title: item.title,
+        revision: item.imageSha256,
+        mimeType: item.mimeType,
+        width: item.width,
+        height: item.height,
+        ...(item.video === undefined
+          ? {}
+          : { durationSeconds: item.video.durationSeconds, frameCount: item.video.frameCount }),
+        anonymous: false,
+      },
+      {
+        entryId: entry.id,
+        ...(options.maxSources === undefined ? {} : { maxSources: options.maxSources }),
+      },
+    );
+  }
+}
+
+function applyEntry(
+  state: SourcesState,
+  entry: ProjectionEntry,
+  chain: readonly ProjectionEntry[],
+  index: number,
+  options: ProjectionOptions,
+): void {
+  if (entry.type === "custom") {
+    applyAttachmentEntry(state, entry, chain, index, options);
+    return;
+  }
+  if (entry.type !== "message") return;
+  if (isPlainRecord(entry.message) && entry.message.role === "user") {
+    applyUserMessage(state, entry, options);
+    return;
+  }
+  applyMessageEntry(state, entry, options);
+}
+
 function applyMessageEntry(
   state: SourcesState,
   entry: ProjectionEntry,
@@ -50,6 +171,21 @@ function applyMessageEntry(
   if (!isPlainRecord(entry.message)) return;
   const message = entry.message;
   const role = message.role;
+  if (role === "assistant") {
+    if (!options.assistantLinks || message.stopReason === "aborted" || message.stopReason === "error") return;
+    const observations = options.assistantLinks(message.content, {
+      maxLinks: LIMITS.linksPerMessage,
+      ...(options.allowPrivateHosts === undefined ? {} : { allowPrivateHosts: options.allowPrivateHosts }),
+    });
+    for (const observation of observations) {
+      if (options.isDenied?.(observation.uri)) continue;
+      applyObservation(state, observation, {
+        entryId: entry.id,
+        ...(options.maxSources === undefined ? {} : { maxSources: options.maxSources }),
+      });
+    }
+    return;
+  }
   if (role === "toolResult") {
     const details = message.details;
     if (!isPlainRecord(details)) return;
@@ -101,11 +237,13 @@ export function projectBranch(
           projectedEntryIds: [],
         };
       }
-      for (const entry of pending) {
-        if (entry.type === "message") applyMessageEntry(previous, entry, options);
+      const nextState = cloneSourcesState(previous);
+      for (let index = lastIndex + 1; index < chain.length; index += 1) {
+        const entry = chain[index];
+        if (entry) applyEntry(nextState, entry, chain, index, options);
       }
       return {
-        state: previous,
+        state: nextState,
         leafId: options.leafId,
         mode: "incremental",
         projectedEntryIds: pending.map((entry) => entry.id),
@@ -114,8 +252,9 @@ export function projectBranch(
   }
 
   const state = emptySourcesState();
-  for (const entry of chain) {
-    if (entry.type === "message") applyMessageEntry(state, entry, options);
+  for (let index = 0; index < chain.length; index += 1) {
+    const entry = chain[index];
+    if (entry) applyEntry(state, entry, chain, index, options);
   }
   return {
     state,
@@ -127,19 +266,22 @@ export function projectBranch(
 
 export interface SourceCounts {
   total: number;
+  attached: number;
   accessed: number;
   cited: number;
   discovered: number;
 }
 
 export function countSources(state: SourcesState): SourceCounts {
+  let attached = 0;
   let accessed = 0;
   let cited = 0;
   let discovered = 0;
   for (const record of state.records.values()) {
+    if (record.evidence.has("attached")) attached += 1;
     if (record.evidence.has("accessed")) accessed += 1;
     if (record.evidence.has("cited")) cited += 1;
     if (record.evidence.has("discovered")) discovered += 1;
   }
-  return { total: state.records.size, accessed, cited, discovered };
+  return { total: state.records.size, attached, accessed, cited, discovered };
 }

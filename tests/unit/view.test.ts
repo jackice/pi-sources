@@ -178,7 +178,7 @@ describe("A33/A35/A37: 面板渲染", () => {
     expect(filterSources(records, "accessed", "").map((item) => item.id)).toEqual(["a"]);
     expect(filterSources(records, "cited", "").map((item) => item.id)).toEqual(["b"]);
     expect(filterSources(records, "all", "CODEX").map((item) => item.id)).toEqual(["a", "b"]);
-    expect(FILTERS).toEqual(["all", "accessed", "cited", "discovered"]);
+    expect(FILTERS).toEqual(["all", "attached", "accessed", "cited", "discovered"]);
   });
 
   it("键盘：Tab 切过滤、/ 搜索、Enter 打开、Esc 先退出搜索再关闭", async () => {
@@ -212,6 +212,8 @@ describe("A33/A35/A37: 面板渲染", () => {
       requestRender: () => {},
     });
     expect(panel.render(80).join("\n")).toContain("[All]");
+    panel.handleInput("\t");
+    expect(panel.render(80).join("\n")).toContain("[Attached]");
     panel.handleInput("\t");
     expect(panel.render(80).join("\n")).toContain("[Accessed]");
     panel.handleInput("/");

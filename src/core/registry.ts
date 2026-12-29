@@ -90,6 +90,100 @@ export function applyEnvelope(
   return state;
 }
 
+export interface MediaRecordInput {
+  id: string;
+  uri: string;
+  kind: "image" | "video";
+  title: string;
+  revision: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
+  frameCount?: number;
+  anonymous: boolean;
+}
+
+/** 媒体记录按稳定 message/index ID 幂等更新；匿名 fallback 原位升级，不重复计数。 */
+export function applyAttachmentRecord(
+  state: SourcesState,
+  input: MediaRecordInput,
+  context: ObservationContext,
+): SourcesState {
+  const records = state.records as Map<string, SourceRecord>;
+  const existing = records.get(input.id);
+  if (existing) {
+    if (existing.uri !== input.uri) {
+      state.attachmentConflicts += 1;
+      return state;
+    }
+    if (existing.anonymous === true && input.anonymous) return state;
+    if (existing.anonymous === true) {
+      if (existing.revision !== input.revision) {
+        state.attachmentConflicts += 1;
+        return state;
+      }
+      records.set(input.id, {
+        ...existing,
+        kind: input.kind,
+        title: input.title,
+        revision: input.revision,
+        mimeType: input.mimeType,
+        lastEntryId: context.entryId,
+        anonymous: false,
+        ...(input.width === undefined ? {} : { width: input.width }),
+        ...(input.height === undefined ? {} : { height: input.height }),
+        ...(input.durationSeconds === undefined ? {} : { durationSeconds: input.durationSeconds }),
+        ...(input.frameCount === undefined ? {} : { frameCount: input.frameCount }),
+      });
+      return state;
+    }
+    if (input.anonymous) return state;
+    if (
+      existing.kind === input.kind &&
+      existing.revision === input.revision &&
+      existing.title === input.title &&
+      existing.mimeType === input.mimeType &&
+      existing.width === input.width &&
+      existing.height === input.height &&
+      existing.durationSeconds === input.durationSeconds &&
+      existing.frameCount === input.frameCount
+    ) {
+      return state;
+    }
+    state.attachmentConflicts += 1;
+    return state;
+  }
+
+  const maxSources = context.maxSources ?? LIMITS.maxSources;
+  if (records.size >= maxSources) {
+    state.skippedObservations += 1;
+    return state;
+  }
+  const record: SourceRecord = {
+    id: input.id,
+    kind: input.kind,
+    uri: input.uri,
+    title: input.title,
+    revision: input.revision,
+    evidence: new Set(["attached"]),
+    firstEntryId: context.entryId,
+    lastEntryId: context.entryId,
+    locators: [],
+    observationCount: 1,
+    lastSequence: state.nextObservationSequence,
+    mimeType: input.mimeType,
+    anonymous: input.anonymous,
+    ...(input.width === undefined ? {} : { width: input.width }),
+    ...(input.height === undefined ? {} : { height: input.height }),
+    ...(input.durationSeconds === undefined ? {} : { durationSeconds: input.durationSeconds }),
+    ...(input.frameCount === undefined ? {} : { frameCount: input.frameCount }),
+  };
+  state.nextObservationSequence += 1;
+  records.set(input.id, record);
+  return state;
+}
+
 /** recent-first，稳定 tie-break id。 */
 export function sortedRecords(state: SourcesState): readonly SourceRecord[] {
   return [...state.records.values()].sort((left, right) => {

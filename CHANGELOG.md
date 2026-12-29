@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — attached media sources
+
+- Project persisted user images as attached sources with anonymous fallback, including GIF, and upgrade them in place with strict `pi-prompt.attachments` metadata. Reject an entire metadata entry when any item fails validation.
+- Keep incremental projection identical to cold rebuild, including assistant links mixed with tool results and `maxSources` limits.
+- Add the Attached filter and media details in the `/sources` panel, attached HUD counts, and `/sources status` attached totals. Media details do not call OS openers.
+
 ## 0.2.2 — unified pi-ui
 
 - Use `@jackice/pi-ui ^0.11.6` so Pi installations keep one UI copy alongside Gate/Subagents, and the HUD renders through the 0.11.6 build.

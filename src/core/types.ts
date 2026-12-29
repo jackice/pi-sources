@@ -18,8 +18,8 @@ export const LIMITS = {
   locatorsPerSource: 16,
 } as const;
 
-export type SourceKind = "web" | "github" | "document" | "mcp" | "memory";
-export type EvidenceKind = "discovered" | "accessed" | "cited";
+export type SourceKind = "web" | "github" | "document" | "mcp" | "memory" | "image" | "video";
+export type EvidenceKind = "discovered" | "accessed" | "cited" | "attached";
 
 export interface SourceObservationV1 {
   kind: SourceKind;
@@ -50,6 +50,12 @@ export interface SourceRecord {
   observationCount: number;
   /** 单调递增的最后一次 observation 序号，用于 recent-first 排序。 */
   lastSequence?: number;
+  mimeType?: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
+  frameCount?: number;
+  anonymous?: boolean;
 }
 
 export interface SourcesState {
@@ -60,6 +66,7 @@ export interface SourcesState {
   omittedObservations: number;
   /** 校验失败、安全拒绝或无法归属的 observation 数。 */
   rejectedObservations: number;
+  attachmentConflicts: number;
   unknownEnvelopeVersions: number;
   truncatedInputs: number;
   nextObservationSequence: number;
@@ -71,9 +78,17 @@ export function emptySourcesState(): SourcesState {
     skippedObservations: 0,
     omittedObservations: 0,
     rejectedObservations: 0,
+    attachmentConflicts: 0,
     unknownEnvelopeVersions: 0,
     truncatedInputs: 0,
     nextObservationSequence: 0,
+  };
+}
+
+export function cloneSourcesState(state: SourcesState): SourcesState {
+  return {
+    ...state,
+    records: new Map(state.records),
   };
 }
 

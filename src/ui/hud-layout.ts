@@ -18,6 +18,7 @@ export interface HudSegment {
 
 export interface HudRenderModel {
   readonly total: number;
+  readonly attached?: number;
   readonly accessed: number;
   readonly cited: number;
   readonly icons: boolean;
@@ -51,36 +52,38 @@ function identity(total: number, icons: boolean): HudSegment[] {
   return [{ text: `${BOOK_GLYPH} `, tone: "accent" }, label];
 }
 
-function full(total: number, accessed: number, cited: number, icons: boolean): HudSegment[] {
+function full(total: number, attached: number, accessed: number, cited: number, icons: boolean): HudSegment[] {
+  const separator = icons ? ICON_STAT_SEPARATOR : ASCII_STAT_SEPARATOR;
+  const stats =
+    attached > 0
+      ? `${attached} attached ${separator} ${accessed} accessed ${separator} ${cited} linked`
+      : `${accessed} accessed ${separator} ${cited} linked`;
   return [
     ...identity(total, icons),
     { text: ` ${icons ? ICON_SEPARATOR : ASCII_SEPARATOR} `, tone: "muted" },
-    {
-      text: `${accessed} accessed ${icons ? ICON_STAT_SEPARATOR : ASCII_STAT_SEPARATOR} ${cited} linked`,
-      tone: "muted",
-    },
+    { text: stats, tone: "muted" },
   ];
 }
 
-function compact(total: number, accessed: number, cited: number, icons: boolean): HudSegment[] {
+function compact(total: number, attached: number, accessed: number, cited: number, icons: boolean): HudSegment[] {
+  const separator = icons ? ICON_STAT_SEPARATOR : ASCII_STAT_SEPARATOR;
+  const stats = attached > 0 ? `T:${attached} A:${accessed} L:${cited}` : `A:${accessed} ${separator} L:${cited}`;
   return [
     ...identity(total, icons),
     { text: ` ${icons ? ICON_SEPARATOR : ASCII_SEPARATOR} `, tone: "muted" },
-    {
-      text: `A:${accessed} ${icons ? ICON_STAT_SEPARATOR : ASCII_STAT_SEPARATOR} L:${cited}`,
-      tone: "muted",
-    },
+    { text: stats, tone: "muted" },
   ];
 }
 
 function candidates(model: HudRenderModel): Candidate[] {
   const total = count(model.total);
+  const attached = count(model.attached ?? 0);
   const accessed = count(model.accessed);
   const cited = count(model.cited);
   const icons = model.icons;
   const list = [
-    candidate(full(total, accessed, cited, icons)),
-    candidate(compact(total, accessed, cited, icons)),
+    candidate(full(total, attached, accessed, cited, icons)),
+    candidate(compact(total, attached, accessed, cited, icons)),
   ];
   if (icons) list.push(candidate(identity(total, true)));
   list.push(
