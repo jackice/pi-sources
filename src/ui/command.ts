@@ -54,6 +54,10 @@ export function registerSourcesCommand(pi: ExtensionAPI, controller: SourcesCont
               if (record.kind === "image" || record.kind === "video" || record.uri.startsWith("attachment:")) {
                 return { ok: false, reason: "attachment_detail_only" };
               }
+              if (record.localAttachment) {
+                const target = await controller.localAttachmentOpenTarget(record);
+                return target.ok ? openUri(target.uri) : { ok: false, reason: target.reason };
+              }
               let protocol: string;
               try {
                 protocol = new URL(record.uri).protocol;

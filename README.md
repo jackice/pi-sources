@@ -32,6 +32,7 @@ pi install npm:@jackice/pi-sources@stable
 | Local Markdown read by Pi's `read` tool | pre-read path binding + post-read identity check | `accessed` |
 | Explicit Markdown links in committed assistant text | Markdown AST, code excluded | `cited` |
 | User image attachments in persisted user messages | bounded image block hashing + optional `pi-prompt.attachments` custom metadata | `attached` (anonymous fallback when metadata is missing/rejected) |
+| Pasted text files from pi-prompt | branch projection of `pi-prompt.pastes` metadata + exact user reference check | `attached`; successful Pi `read` adds `accessed` on the same `file://` document source |
 
 Tool sources are attached to the real `toolResult` as `details["pi-sources"]`; optional media
 metadata is stored in the versioned `pi-prompt.attachments` custom entry and never changes the
@@ -63,6 +64,8 @@ tests.
 
 - `/sources` — interactive TUI list. Tabs filter All/Attached/Accessed/Linked/Discovered, `/` searches,
   Enter opens URL sources and shows details only for attachments, `y` copies, Esc exits search then closes.
+  Local pasted files are opened only after re-validating their controlled path and sha256; missing or changed
+  files show `File missing` / `File changed` while historical evidence remains.
 - `/sources status` — counts, enabled adapters, limits and diagnostics.
 - `/sources help` — usage.
 
@@ -106,14 +109,31 @@ Invalid JSON or values fall back to safe defaults with one TUI warning. `enabled
 collection but existing branch sources remain browsable. `hud: false` hides the HUD; `hudIcons:
 false` keeps the HUD but uses ASCII. Both are read at startup, so restart Pi after editing.
 
+## Local pasted attachments
+
+`pi-prompt.pastes` version 1 entries are validated strictly (ancestor user message on the current branch, exact
+complete reference unit, controlled `<agentDir>/attachments/pastes/<64hex>/<uuid>.md` path, sha256, size and line
+counts). The source identity is `kind=document`, `uri=file://...`, no revision; hashes are attachment metadata and
+never part of the primary key. A conflicting hash on the same URI is rejected with diagnostics and never becomes
+`accessed`. Historical projection does not depend on the file still existing.
+
+A dedicated read channel accepts only exact paths from validated attachments on the current branch. It checks
+non-symlink components, regular `.md` files, and bounded sha256 before and after the tool result; any mismatch,
+error, or missing result records no `accessed`. Other agentDir files and arbitrary outside-cwd paths remain rejected;
+the existing cwd Markdown path rules are unchanged. See
+[docs/local-attachment-ui-contract.md](docs/local-attachment-ui-contract.md).
+
 ## Privacy and limits
 
 - Only normalized URIs, sanitized titles/locators, revisions and evidence kinds are stored.
-- Attachment metadata is read only from the `pi-prompt.attachments` custom entry; historical user images without valid metadata stay as anonymous `attached` sources. Attachment URIs are never opened with the OS open handler.
+- Attachment metadata is read only from `pi-prompt.attachments` and `pi-prompt.pastes` custom entries; historical user images without valid metadata stay as anonymous `attached` sources. Media attachment URIs are never opened with the OS open handler; local file attachments require controlled-path and hash re-validation.
 - URLs with userinfo, non-http(s) schemes, sensitive query keys, sensitive fragments, loopback or
   private hosts are rejected before persistence.
 - Local reads must stay inside the session cwd, be regular Markdown files, avoid symlink parents
   and secret-looking paths, and keep the same inode/size/mtime across the read.
+- Session paste reads additionally require an exact validated `pi-prompt.pastes` attachment record on the
+  current branch, a path under the controlled pastes root, and a matching sha256 before and after the read;
+  they are hashed asynchronously in bounded chunks and never include arbitrary agentDir files.
 - Per-tool envelope: 32 observations, 16 KiB. Per branch: 2000 sources, 16 locators each.
 - Titles/locators are stripped of terminal control sequences and bidi overrides.
 - The extension cannot sanitize raw tool output that Pi itself persists.

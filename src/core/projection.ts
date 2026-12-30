@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import {
   ATTACHMENT_ANONYMOUS_TITLE,
   ATTACHMENT_CUSTOM_TYPE,
@@ -7,8 +8,14 @@ import {
   parseUserImages,
   validateAttachmentEntry,
 } from "../adapters/attachment.js";
-import { LIMITS, SOURCE_NAMESPACE, type SourceObservationV1, type SourcesState, cloneSourcesState, emptySourcesState, validateEnvelope } from "./types.js";
-import { applyAttachmentRecord, applyEnvelope, applyObservation } from "./registry.js";
+import {
+  PASTE_CUSTOM_TYPE,
+  isControlledPastePath,
+  messageText,
+  validatePasteAttachmentEntry,
+} from "../adapters/paste.js";
+import { LIMITS, SOURCE_NAMESPACE, type SourceObservationV1, type SourcesState, cloneSourcesState, emptySourcesState, sourceId, validateEnvelope } from "./types.js";
+import { applyAttachmentRecord, applyEnvelope, applyObservation, applyPasteRecord } from "./registry.js";
 import { isPlainRecord } from "./guards.js";
 
 /** 投影所需的最小 session entry 形状；Pi 的 SessionEntry 结构兼容。 */
@@ -29,6 +36,7 @@ export interface ProjectionOptions {
   mediaCache?: AttachmentMediaCache;
   assistantLinks?: (content: unknown, options: { maxLinks?: number; allowPrivateHosts?: boolean }) => SourceObservationV1[];
   isDenied?: (uri: string) => boolean;
+  pasteRoot?: string;
 }
 
 export interface ProjectionResult {
@@ -144,6 +152,67 @@ function applyAttachmentEntry(
   }
 }
 
+function applyPasteEntry(
+  state: SourcesState,
+  entry: ProjectionEntry,
+  chain: readonly ProjectionEntry[],
+  index: number,
+  options: ProjectionOptions,
+): void {
+  if (entry.type !== "custom" || entry.customType !== PASTE_CUSTOM_TYPE) return;
+  const metadata = validatePasteAttachmentEntry(entry.data);
+  if (!metadata) {
+    state.rejectedObservations += 1;
+    return;
+  }
+  let userEntry: ProjectionEntry | undefined;
+  for (let position = 0; position < index; position += 1) {
+    const candidate = chain[position];
+    if (!candidate || candidate.id !== metadata.userEntryId) continue;
+    if (candidate.type === "message" && isPlainRecord(candidate.message) && candidate.message.role === "user") {
+      userEntry = candidate;
+    }
+    break;
+  }
+  if (!userEntry || !isPlainRecord(userEntry.message)) {
+    state.rejectedObservations += metadata.files.length;
+    return;
+  }
+  const text = messageText(userEntry.message.content);
+  if (text === undefined) {
+    state.rejectedObservations += metadata.files.length;
+    return;
+  }
+  for (const file of metadata.files) {
+    if (options.pasteRoot !== undefined && !isControlledPastePath(file.path, options.pasteRoot, file.id)) {
+      state.rejectedObservations += metadata.files.length;
+      return;
+    }
+    if (!text.includes(file.reference)) {
+      state.rejectedObservations += metadata.files.length;
+      return;
+    }
+  }
+  for (const file of metadata.files) {
+    const uri = pathToFileURL(file.path).href;
+    applyPasteRecord(
+      state,
+      {
+        id: sourceId("document", uri, undefined),
+        uri,
+        title: file.title,
+        sha256: file.sha256,
+        bytes: file.bytes,
+        lines: file.lines,
+      },
+      {
+        entryId: entry.id,
+        ...(options.maxSources === undefined ? {} : { maxSources: options.maxSources }),
+      },
+    );
+  }
+}
+
 function applyEntry(
   state: SourcesState,
   entry: ProjectionEntry,
@@ -152,7 +221,8 @@ function applyEntry(
   options: ProjectionOptions,
 ): void {
   if (entry.type === "custom") {
-    applyAttachmentEntry(state, entry, chain, index, options);
+    if (entry.customType === PASTE_CUSTOM_TYPE) applyPasteEntry(state, entry, chain, index, options);
+    else applyAttachmentEntry(state, entry, chain, index, options);
     return;
   }
   if (entry.type !== "message") return;

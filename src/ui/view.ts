@@ -74,6 +74,11 @@ function evidenceSummary(record: SourceRecord): string {
   return parts.join("+");
 }
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.trunc(bytes))} B`;
+  return `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
 function frame(width: number, left: string, right: string): string {
   const cornerLeft = BORDERS.rounded.topLeft;
   const cornerRight = BORDERS.rounded.topRight;
@@ -145,7 +150,11 @@ export function renderPanel(options: PanelOptions): string[] {
   if (selected) {
     const media = selected.kind === "image" || selected.kind === "video";
     lines.push(innerLine(sanitizeText(`${media ? "Ref" : "URL"}: ${selected.uri}`), width));
-    if (media) {
+    if (selected.localAttachment) {
+      const local = selected.localAttachment;
+      lines.push(innerLine(sanitizeText(`Type: Local attachment · ${formatBytes(local.bytes)} · ${local.lines} lines`), width));
+      lines.push(innerLine(sanitizeText(`Evidence: ${evidenceSummary(selected)}`), width));
+    } else if (media) {
       const nameLine = [
         `Name: ${sourceLabel(selected)}`,
         `Type: ${KIND_LABELS[selected.kind] ?? selected.kind}`,

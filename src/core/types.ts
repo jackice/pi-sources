@@ -56,6 +56,11 @@ export interface SourceRecord {
   durationSeconds?: number;
   frameCount?: number;
   anonymous?: boolean;
+  localAttachment?: {
+    sha256: string;
+    bytes: number;
+    lines: number;
+  };
 }
 
 export interface SourcesState {

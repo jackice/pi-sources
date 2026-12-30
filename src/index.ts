@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { SourcesController } from "./pi/controller.js";
 import type { HudBinding, HudRenderer } from "./pi/hud-binding.js";
 
@@ -24,7 +24,7 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
     const [controllerModule, configModule] = await loadModules();
     if (token !== generation) return undefined;
     const loaded = configModule.loadConfig();
-    const instance = new controllerModule.SourcesController(loaded.config);
+    const instance = new controllerModule.SourcesController(loaded.config, { agentDir: getAgentDir() });
     if (loaded.error !== undefined) instance.noteConfigError(ctx, loaded.error);
     return instance;
   };
@@ -160,13 +160,13 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
   pi.on("tool_call", async (event, ctx) => {
     if (event.toolName !== "read" && event.toolName !== "bash") return;
     const active = await ensureActive(ctx);
-    active?.onToolCall(event, ctx);
+    await active?.onToolCallAsync(event, ctx);
   });
 
   pi.on("tool_result", async (event, ctx) => {
     if (event.toolName !== "read" && event.toolName !== "bash") return;
     const active = await ensureActive(ctx);
-    return active?.onToolResult(event, ctx);
+    return active?.onToolResultAsync(event, ctx);
   });
 
   pi.on("turn_end", async (event, ctx) => {

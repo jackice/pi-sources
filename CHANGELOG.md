@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — local pasted attachments
+
+- Consume `pi-prompt.pastes` version 1 custom entries with strict schema, ancestor user-message, complete reference, and controlled path validation; project them as `document` sources keyed by canonical `file://` URI without a revision.
+- Merge successful Pi `read` results as `accessed` on the same source after bounded async sha256 and identity checks; missing, changed, symlinked, or failed reads never add accessed, and hash conflicts reject new attachment evidence.
+- Extend `/sources` details and Open behavior for local attachments: show `Local attachment`, size/lines, and attached+accessed evidence; re-validate path and hash before opening and preserve history on `File missing` / `File changed`.
+
 ## 0.3.0 — attached media sources
 
 - Project persisted user images as attached sources with anonymous fallback, including GIF, and upgrade them in place with strict `pi-prompt.attachments` metadata. Reject an entire metadata entry when any item fails validation.

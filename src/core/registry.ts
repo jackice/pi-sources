@@ -104,6 +104,73 @@ export interface MediaRecordInput {
   anonymous: boolean;
 }
 
+export interface PasteRecordInput {
+  id: string;
+  uri: string;
+  title: string;
+  sha256: string;
+  bytes: number;
+  lines: number;
+}
+
+/**
+ * 本地粘贴文件来源与 document + file:// URI 主键统一。
+ * 同 URI 哈希冲突拒绝新证据；重复同哈希 entry 幂等。
+ */
+export function applyPasteRecord(
+  state: SourcesState,
+  input: PasteRecordInput,
+  context: ObservationContext,
+): SourcesState {
+  const records = state.records as Map<string, SourceRecord>;
+  const existing = records.get(input.id);
+  if (existing) {
+    if (existing.kind !== "document" || existing.uri !== input.uri) {
+      state.attachmentConflicts += 1;
+      return state;
+    }
+    const metadata = existing.localAttachment;
+    if (metadata) {
+      if (metadata.sha256 !== input.sha256 || metadata.bytes !== input.bytes || metadata.lines !== input.lines) {
+        state.attachmentConflicts += 1;
+      }
+      return state;
+    }
+    records.set(input.id, {
+      ...existing,
+      title: existing.title ?? input.title,
+      evidence: mergeEvidence(existing.evidence, "attached"),
+      lastEntryId: context.entryId,
+      lastSequence: state.nextObservationSequence,
+      observationCount: existing.observationCount + 1,
+      localAttachment: { sha256: input.sha256, bytes: input.bytes, lines: input.lines },
+    });
+    state.nextObservationSequence += 1;
+    return state;
+  }
+  const maxSources = context.maxSources ?? LIMITS.maxSources;
+  if (records.size >= maxSources) {
+    state.skippedObservations += 1;
+    return state;
+  }
+  const record: SourceRecord = {
+    id: input.id,
+    kind: "document",
+    uri: input.uri,
+    title: input.title,
+    evidence: new Set(["attached"]),
+    firstEntryId: context.entryId,
+    lastEntryId: context.entryId,
+    locators: [],
+    observationCount: 1,
+    lastSequence: state.nextObservationSequence,
+    localAttachment: { sha256: input.sha256, bytes: input.bytes, lines: input.lines },
+  };
+  state.nextObservationSequence += 1;
+  records.set(input.id, record);
+  return state;
+}
+
 /** 媒体记录按稳定 message/index ID 幂等更新；匿名 fallback 原位升级，不重复计数。 */
 export function applyAttachmentRecord(
   state: SourcesState,

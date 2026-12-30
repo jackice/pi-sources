@@ -15,7 +15,19 @@ import {
   buildEnvelope,
   emptySourcesState,
 } from "../core/types.js";
-import { confirmReadBinding, createReadBinding, type ReadBinding } from "./read-binding.js";
+import {
+  confirmPasteReadBinding,
+  confirmReadBinding,
+  createPasteReadBinding,
+  createReadBinding,
+  type PasteReadBinding,
+  type ReadBinding,
+} from "./read-binding.js";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { SourceRecord } from "../core/types.js";
 import type { SourcesConfig } from "./config.js";
 import type { HudRenderModel } from "../ui/hud-layout.js";
 
@@ -90,7 +102,8 @@ export class SourcesController {
   private leafId: string | null = null;
   private sessionId = "";
   private lastProjectedEntryId: string | undefined;
-  private pendingReads = new Map<string, ReadBinding>();
+  private pendingReads = new Map<string, ReadBinding | PasteReadBinding>();
+  private readonly pasteRoot: string;
   private pendingObservations = new Map<string, SourceObservationV1[]>();
   private readonly mediaCache = new AttachmentMediaCache();
   private queuedRefresh: Promise<void> | undefined;
@@ -103,8 +116,10 @@ export class SourcesController {
   private notifiedConfigError = false;
   readonly diagnostics: Diagnostics = { invalidDetails: 0, duplicateNamespace: 0, adapterErrors: 0 };
 
-  constructor(config: SourcesConfig) {
+  constructor(config: SourcesConfig, options: { agentDir?: string } = {}) {
     this.config = config;
+    const agentDir = options.agentDir ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
+    this.pasteRoot = join(agentDir, "attachments", "pastes");
   }
 
   getGeneration(): number {
@@ -255,6 +270,7 @@ export class SourcesController {
       mediaCache: this.mediaCache,
       ...(assistantLinks ? { assistantLinks } : {}),
       isDenied: uri => this.isDenied(uri),
+      pasteRoot: this.pasteRoot,
     });
     if (result.mode !== "unchanged" || result.leafId !== this.leafId) {
       const stale =
@@ -286,6 +302,72 @@ export class SourcesController {
     if (result.ok) this.pendingReads.set(event.toolCallId, result.binding);
   }
 
+  /** 工具调用前补齐当前分支投影，再尝试受控会话粘贴附件读取通道。 */
+  async onToolCallAsync(event: ToolCallLike, ctx: SessionContextLike): Promise<void> {
+    if (!this.accepts(ctx) || event.toolName !== "read") return;
+    this.pendingReads.delete(event.toolCallId);
+    if (!this.config.enabled || !this.config.adapters.document) return;
+    const input = isPlainRecord(event.input) ? event.input : {};
+    const workspace = createReadBinding(input.path, ctx.cwd);
+    if (workspace.ok && !this.isPasteRootPath(workspace.binding.absolutePath)) {
+      this.pendingReads.set(event.toolCallId, workspace.binding);
+      return;
+    }
+    await this.refresh(ctx);
+    if (!this.accepts(ctx) || !this.config.enabled || !this.config.adapters.document) return;
+    if (workspace.ok) {
+      const candidates = new Set<string>([
+        workspace.binding.absolutePath,
+        ...this.matchingPasteRecordPaths(workspace.binding.absolutePath),
+      ]);
+      if (typeof input.path === "string") candidates.add(input.path);
+      let unreliableAttachment = false;
+      for (const candidate of candidates) {
+        const paste = await createPasteReadBinding(candidate, { pasteRoot: this.pasteRoot, state: this.state });
+        if (paste.ok) {
+          this.pendingReads.set(event.toolCallId, paste.binding);
+          return;
+        }
+        if (paste.reason !== "not_attached" && paste.reason !== "invalid_path" && paste.reason !== "outside_root") {
+          unreliableAttachment = true;
+          break;
+        }
+      }
+      if (unreliableAttachment) return;
+      this.pendingReads.set(event.toolCallId, workspace.binding);
+      return;
+    }
+    const paste = await createPasteReadBinding(input.path, { pasteRoot: this.pasteRoot, state: this.state });
+    if (paste.ok) this.pendingReads.set(event.toolCallId, paste.binding);
+  }
+
+  private isPasteRootPath(path: string): boolean {
+    const inside = (root: string): boolean => {
+      const rel = relative(root, path);
+      return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+    };
+    if (inside(this.pasteRoot)) return true;
+    try {
+      return inside(realpathSync(this.pasteRoot));
+    } catch {
+      return false;
+    }
+  }
+
+  private matchingPasteRecordPaths(realPath: string): string[] {
+    const paths: string[] = [];
+    for (const record of this.state.records.values()) {
+      if (!record.localAttachment || !record.uri.startsWith("file:")) continue;
+      try {
+        const candidate = fileURLToPath(record.uri);
+        if (realpathSync(candidate) === realPath) paths.push(candidate);
+      } catch {
+        // 记录路径当前不可达时由 paste binding 报告 missing/changed。
+      }
+    }
+    return paths;
+  }
+
   onToolResult(event: ToolResultLike, ctx?: SessionContextLike): { details: unknown } | undefined {
     if (ctx && !this.accepts(ctx)) return undefined;
     let observations: SourceObservationV1[] = [];
@@ -297,10 +379,33 @@ export class SourcesController {
     } finally {
       this.pendingReads.delete(event.toolCallId);
     }
+    return this.mergeObservations(event, observations);
+  }
+
+  /** 粘贴附件读取需在工具成功后异步复核 inode/size/mtime/hash，确认后才写 accessed。 */
+  async onToolResultAsync(event: ToolResultLike, ctx?: SessionContextLike): Promise<{ details: unknown } | undefined> {
+    if (ctx && !this.accepts(ctx)) return undefined;
+    const binding = this.pendingReads.get(event.toolCallId);
+    if (!binding || !("channel" in binding) || binding.channel !== "paste") {
+      return this.onToolResult(event, ctx);
+    }
+    this.pendingReads.delete(event.toolCallId);
+    if (!this.config.enabled || !this.config.adapters.document || event.isError) return undefined;
+    if (!this.ownerManager) return undefined;
+    const owner = this.ownerManager;
+    const confirmed = await confirmPasteReadBinding(binding);
+    if (!confirmed || this.ownerManager !== owner) return undefined;
+    if (ctx && !this.accepts(ctx)) return undefined;
+    return this.mergeObservations(event, [documentObservation(binding)]);
+  }
+
+  private mergeObservations(
+    event: ToolResultLike,
+    observations: SourceObservationV1[],
+  ): { details: unknown } | undefined {
     if (observations.length === 0) return undefined;
     const { envelope } = buildEnvelope(observations);
     if (envelope.observations.length === 0) return undefined;
-
     const existing = event.details;
     let merged: { details: unknown } | undefined;
     if (existing === undefined) {
@@ -315,6 +420,23 @@ export class SourcesController {
     if (!merged) return undefined;
     this.pendingObservations.set(event.toolCallId, envelope.observations);
     return merged;
+  }
+
+  async localAttachmentOpenTarget(
+    record: SourceRecord,
+  ): Promise<{ ok: true; uri: string } | { ok: false; reason: string }> {
+    if (!record.localAttachment || !record.uri.startsWith("file:")) return { ok: false, reason: "not_local_attachment" };
+    let path: string;
+    try {
+      path = fileURLToPath(record.uri);
+    } catch {
+      return { ok: false, reason: "invalid_uri" };
+    }
+    const binding = await createPasteReadBinding(path, { pasteRoot: this.pasteRoot, state: this.state });
+    if (binding.ok) return { ok: true, uri: pathToFileURL(binding.binding.absolutePath).href };
+    if (binding.reason === "missing") return { ok: false, reason: "File missing" };
+    if (binding.reason === "changed") return { ok: false, reason: "File changed" };
+    return { ok: false, reason: "File unavailable" };
   }
 
   /**
@@ -396,7 +518,7 @@ export class SourcesController {
     const input = isPlainRecord(event.input) ? event.input : {};
     if (event.toolName === "read" && this.config.adapters.document) {
       const binding = this.pendingReads.get(event.toolCallId);
-      if (binding && confirmReadBinding(binding)) {
+      if (binding && !("channel" in binding) && confirmReadBinding(binding)) {
         return [documentObservation(binding)];
       }
       return [];
