@@ -147,23 +147,32 @@ export function validatePasteAttachmentEntry(value: unknown): PasteAttachmentEnt
   return { version: 1, userEntryId: value.userEntryId, files };
 }
 
+export function controlledPasteSessionHash(path: unknown, pasteRoot: string): string | undefined {
+  if (!isSafePastePath(path) || !isSafePastePath(pasteRoot)) return undefined;
+  const rel = relative(pasteRoot, path);
+  if (rel.length === 0 || rel.startsWith(`..${sep}`) || rel === "..") return undefined;
+  const segments = rel.split(sep);
+  if (segments.length !== 2 || !PASTE_ROOT_HASH.test(segments[0] ?? "")) return undefined;
+  return segments[0];
+}
+
 /** 路径必须位于受控 pasteRoot 的 <64hex>/<uuid>.md 两层结构中。 */
 export function isControlledPastePath(path: unknown, pasteRoot: string, id: string): boolean {
-  if (!isSafePastePath(path) || !isSafePastePath(pasteRoot) || !validPasteId(id)) return false;
-  if (basename(path) !== `${id}.md`) return false;
-  const rel = relative(pasteRoot, path);
-  if (rel.length === 0 || rel.startsWith(`..${sep}`) || rel === "..") return false;
-  const segments = rel.split(sep);
-  return segments.length === 2 && PASTE_ROOT_HASH.test(segments[0] ?? "");
+  if (typeof path !== "string" || !validPasteId(id) || basename(path) !== `${id}.md`) return false;
+  return controlledPasteSessionHash(path, pasteRoot) !== undefined;
+}
+
+export function messageTextBlocks(content: unknown): readonly string[] | undefined {
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return undefined;
+  const blocks: string[] = [];
+  for (const block of content) {
+    if (!isPlainRecord(block)) continue;
+    if (block.type === "text" && typeof block.text === "string") blocks.push(block.text);
+  }
+  return blocks;
 }
 
 export function messageText(content: unknown): string | undefined {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return undefined;
-  let text = "";
-  for (const block of content) {
-    if (!isPlainRecord(block)) continue;
-    if (block.type === "text" && typeof block.text === "string") text += block.text;
-  }
-  return text;
+  return messageTextBlocks(content)?.join("");
 }

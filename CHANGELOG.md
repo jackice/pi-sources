@@ -2,7 +2,8 @@
 
 ## 0.4.0 — local pasted attachments
 
-- Consume `pi-prompt.pastes` version 1 custom entries with strict schema, ancestor user-message, complete reference, and controlled path validation; project them as `document` sources keyed by canonical `file://` URI without a revision.
+- Consume `pi-prompt.pastes` version 1 custom entries with strict schema, ancestor user-message, complete single-block reference, current/inherited session hash, and controlled path validation; project them as `document` sources keyed by canonical `file://` URI without a revision.
+- Keep paste reads fail-closed inside the controlled paste root, reject parent-directory symlinks from the trusted agentDir, and verify path identity before and after bounded hashing.
 - Merge successful Pi `read` results as `accessed` on the same source after bounded async sha256 and identity checks; missing, changed, symlinked, or failed reads never add accessed, and hash conflicts reject new attachment evidence.
 - Extend `/sources` details and Open behavior for local attachments: show `Local attachment`, size/lines, and attached+accessed evidence; re-validate path and hash before opening and preserve history on `File missing` / `File changed`.
 

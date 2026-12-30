@@ -6,15 +6,15 @@
 
 - customType `pi-prompt.pastes`，version 1；严格校验 `userEntryId`、文件数（1–32）、路径（绝对、规范化、2048 字节内）、UUID、sha256、bytes、lines、title 与唯一引用格式；整条记录不超过 64 KiB。
 - 仅接受当前分支中先于 custom entry 的持久化用户消息，且消息文本含每个文件的精确完整引用单元。
-- 路径必须位于受控 `<agentDir>/attachments/pastes/<64hex>/<uuid>.md` 结构；不检查文件当前是否存在，历史投影不依赖磁盘。
+- 路径必须位于受控 `<agentDir>/attachments/pastes/<64hex>/<uuid>.md` 结构，且 `<64hex>` 必须来自当前会话或通过 `header.parentSession` 继承的祖先会话 ID；不检查文件当前是否存在，历史投影不依赖磁盘。
 - 统一来源身份：`kind=document`、`uri=pathToFileURL(canonicalPath).href`、`revision=undefined`，使用原始 `sourceId`。SHA256 存于附件元数据，不进入主键。
 - 同一 URI 出现不同 sha256/bytes/lines 时拒绝新证据并增加冲突诊断；重复同哈希 entry 幂等；不覆盖既有 accessed/cited 证据。
 - 增量投影与完整重建结果一致；fork 继承祖先分支来源，其他分支隔离。
 
 ## 读取绑定与 Accessed
 
-- 现有 cwd 内 Markdown 读取通道保持不变；新增专用会话粘贴附件通道，仅接受当前分支已验证记录中的确切路径。
-- 读取前以有界异步分块计算 sha256，并核对大小、inode、mtime、非 symlink、普通 `.md` 文件；拒绝任意外部路径、目录、symlink、路径逃逸。
+- 现有 cwd 内 Markdown 读取通道保持不变；新增专用会话粘贴附件通道，仅接受当前分支已验证记录中的确切路径。位于 `pasteRoot` 内的 read 必须走专用通道，验证失败后不得回退普通工作区 document 通道。
+- 读取前从可信 `agentDir` 校验 `attachments`、`pastes`、会话目录与最终文件均非 symlink，并以有界异步分块计算 sha256，核对大小、inode、mtime 与普通 `.md` 文件；拒绝任意外部路径、目录、symlink、路径逃逸。
 - 工具结果成功后再次核对 inode/size/mtime/sha256；成功且一致才在同一 URI 合并 `accessed`；工具错误、结果缺失或文件变化都不产生 accessed。
 - 若来源投影尚未更新，`tool_call` 前先从当前持久化分支补齐必要记录，不依赖 HUD 刷新时序。
 - `document` 适配器关闭时停止新的 read 采集，已持久化附件仍可投影。

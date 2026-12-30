@@ -10,8 +10,9 @@ import {
 } from "../adapters/attachment.js";
 import {
   PASTE_CUSTOM_TYPE,
+  controlledPasteSessionHash,
   isControlledPastePath,
-  messageText,
+  messageTextBlocks,
   validatePasteAttachmentEntry,
 } from "../adapters/paste.js";
 import { LIMITS, SOURCE_NAMESPACE, type SourceObservationV1, type SourcesState, cloneSourcesState, emptySourcesState, sourceId, validateEnvelope } from "./types.js";
@@ -37,6 +38,7 @@ export interface ProjectionOptions {
   assistantLinks?: (content: unknown, options: { maxLinks?: number; allowPrivateHosts?: boolean }) => SourceObservationV1[];
   isDenied?: (uri: string) => boolean;
   pasteRoot?: string;
+  pasteSessionHashes?: ReadonlySet<string>;
 }
 
 export interface ProjectionResult {
@@ -178,17 +180,24 @@ function applyPasteEntry(
     state.rejectedObservations += metadata.files.length;
     return;
   }
-  const text = messageText(userEntry.message.content);
-  if (text === undefined) {
+  const blocks = messageTextBlocks(userEntry.message.content);
+  if (blocks === undefined) {
     state.rejectedObservations += metadata.files.length;
     return;
   }
   for (const file of metadata.files) {
-    if (options.pasteRoot !== undefined && !isControlledPastePath(file.path, options.pasteRoot, file.id)) {
-      state.rejectedObservations += metadata.files.length;
-      return;
+    if (options.pasteRoot !== undefined) {
+      if (!isControlledPastePath(file.path, options.pasteRoot, file.id)) {
+        state.rejectedObservations += metadata.files.length;
+        return;
+      }
+      const sessionHash = controlledPasteSessionHash(file.path, options.pasteRoot);
+      if (sessionHash === undefined || options.pasteSessionHashes?.has(sessionHash) !== true) {
+        state.rejectedObservations += metadata.files.length;
+        return;
+      }
     }
-    if (!text.includes(file.reference)) {
+    if (!blocks.some((block) => block.includes(file.reference))) {
       state.rejectedObservations += metadata.files.length;
       return;
     }

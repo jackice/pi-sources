@@ -1,5 +1,5 @@
 import { constants, lstatSync, realpathSync, type Stats } from "node:fs";
-import { lstat, open, type FileHandle } from "node:fs/promises";
+import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,10 +17,11 @@ export interface ReadBinding {
 export interface PasteReadBinding extends ReadBinding {
   channel: "paste";
   sha256: string;
+  agentDir: string;
 }
 
 export interface PasteReadOptions {
-  pasteRoot: string;
+  agentDir: string;
   state: SourcesState;
 }
 
@@ -155,9 +156,14 @@ interface BoundedHash {
 async function hashFileBounded(path: string): Promise<BoundedHash | undefined> {
   let handle: FileHandle | undefined;
   try {
-    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const before = await lstat(path);
+    if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > PASTE_MAX_BYTES) return undefined;
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     const info = await handle.stat();
-    if (!info.isFile() || info.size <= 0 || info.size > PASTE_MAX_BYTES) return undefined;
+    if (!info.isFile() || info.size <= 0 || info.size > PASTE_MAX_BYTES ||
+        info.dev !== before.dev || info.ino !== before.ino || info.size !== before.size || info.mtimeMs !== before.mtimeMs) {
+      return undefined;
+    }
     const hash = createHash("sha256");
     const buffer = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
     let position = 0;
@@ -185,26 +191,30 @@ async function hashFileBounded(path: string): Promise<BoundedHash | undefined> {
   }
 }
 
-async function checkNoSymlinkPath(
-  pasteRoot: string,
+async function verifyControlledPastePath(
+  agentDir: string,
   target: string,
-): Promise<"ok" | "symlink" | "missing" | "not_regular_file" | "fs_error"> {
+  id: string,
+): Promise<"ok" | "symlink" | "missing" | "not_regular_file" | "outside_root" | "fs_error"> {
+  const root = resolve(agentDir);
+  const pasteRoot = join(root, "attachments", "pastes");
+  if (!isControlledPastePath(target, pasteRoot, id)) return "outside_root";
   try {
-    const rel = relative(pasteRoot, target);
-    if (rel.length === 0 || rel === ".." || rel.startsWith(`..${sep}`)) return "fs_error";
-    const rootInfo = await lstat(pasteRoot);
-    if (rootInfo.isSymbolicLink()) return "symlink";
-    if (!rootInfo.isDirectory()) return "fs_error";
-    let cursor = pasteRoot;
+    let cursor = await realpath(root);
+    let info = await lstat(cursor);
+    if (info.isSymbolicLink() || !info.isDirectory()) return "symlink";
+    const rel = relative(root, target);
     const segments = rel.split(sep);
     for (let index = 0; index < segments.length; index += 1) {
       cursor = join(cursor, segments[index]!);
-      const info = await lstat(cursor);
+      info = await lstat(cursor);
       if (info.isSymbolicLink()) return "symlink";
-      if (index === segments.length - 1) return info.isFile() ? "ok" : "not_regular_file";
-      if (!info.isDirectory()) return "fs_error";
+      if (index === segments.length - 1 ? !info.isFile() : !info.isDirectory()) {
+        return index === segments.length - 1 ? "not_regular_file" : "fs_error";
+      }
     }
-    return "fs_error";
+    if (await realpath(target) !== cursor) return "symlink";
+    return "ok";
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return "missing";
     return "fs_error";
@@ -240,11 +250,14 @@ export async function createPasteReadBinding(
   }
   if (!record?.localAttachment) return { ok: false, reason: "not_attached" };
   const id = basename(rawPath).slice(0, -3);
-  if (!isControlledPastePath(rawPath, options.pasteRoot, id)) return { ok: false, reason: "outside_root" };
+  const agentRoot = resolve(options.agentDir);
+  if (!isControlledPastePath(rawPath, join(agentRoot, "attachments", "pastes"), id)) {
+    return { ok: false, reason: "outside_root" };
+  }
   if (record.localAttachment.bytes <= 0 || record.localAttachment.bytes > PASTE_MAX_BYTES) {
     return { ok: false, reason: "too_large" };
   }
-  const pathState = await checkNoSymlinkPath(options.pasteRoot, rawPath);
+  const pathState = await verifyControlledPastePath(agentRoot, rawPath, id);
   if (pathState !== "ok") return { ok: false, reason: pathState };
   let info: Stats;
   try {
@@ -261,10 +274,18 @@ export async function createPasteReadBinding(
   const hashed = await hashFileBounded(rawPath);
   if (!hashed) return { ok: false, reason: "changed" };
   if (hashed.sha256 !== record.localAttachment.sha256) return { ok: false, reason: "changed" };
+  const verified = await verifyControlledPastePath(agentRoot, rawPath, id);
+  if (verified !== "ok") return { ok: false, reason: verified };
+  if (await lstat(rawPath).then((latest) =>
+    latest.isSymbolicLink() || !latest.isFile() || latest.dev !== hashed.dev || latest.ino !== hashed.ino ||
+    latest.size !== hashed.size || latest.mtimeMs !== hashed.mtimeMs, () => true)) {
+    return { ok: false, reason: "changed" };
+  }
   return {
     ok: true,
     binding: {
       channel: "paste",
+      agentDir: agentRoot,
       absolutePath: rawPath,
       dev: hashed.dev,
       ino: hashed.ino,
@@ -275,21 +296,24 @@ export async function createPasteReadBinding(
   };
 }
 
-/** 读取成功后再次核对 inode/大小/mtime 与 sha256；任一变化都不产生 accessed。 */
+/** 读取成功后再次核对受控路径、inode/大小/mtime 与 sha256；任一变化都不产生 accessed。 */
 export async function confirmPasteReadBinding(binding: PasteReadBinding): Promise<boolean> {
   try {
+    const id = basename(binding.absolutePath).slice(0, -3);
+    if (await verifyControlledPastePath(binding.agentDir, binding.absolutePath, id) !== "ok") return false;
     const info = await lstat(binding.absolutePath);
     if (info.isSymbolicLink() || !info.isFile()) return false;
     if (info.dev !== binding.dev || info.ino !== binding.ino || info.size !== binding.size || info.mtimeMs !== binding.mtimeMs) {
       return false;
     }
     const hashed = await hashFileBounded(binding.absolutePath);
-    return hashed !== undefined &&
-      hashed.sha256 === binding.sha256 &&
-      hashed.dev === binding.dev &&
-      hashed.ino === binding.ino &&
-      hashed.size === binding.size &&
-      hashed.mtimeMs === binding.mtimeMs;
+    if (hashed === undefined || hashed.sha256 !== binding.sha256 ||
+        hashed.dev !== binding.dev || hashed.ino !== binding.ino ||
+        hashed.size !== binding.size || hashed.mtimeMs !== binding.mtimeMs) return false;
+    if (await verifyControlledPastePath(binding.agentDir, binding.absolutePath, id) !== "ok") return false;
+    const latest = await lstat(binding.absolutePath);
+    return !latest.isSymbolicLink() && latest.isFile() && latest.dev === binding.dev &&
+      latest.ino === binding.ino && latest.size === binding.size && latest.mtimeMs === binding.mtimeMs;
   } catch {
     return false;
   }

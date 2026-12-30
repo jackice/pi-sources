@@ -23,9 +23,11 @@ import {
   type PasteReadBinding,
   type ReadBinding,
 } from "./read-binding.js";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SourceRecord } from "../core/types.js";
 import type { SourcesConfig } from "./config.js";
@@ -37,6 +39,49 @@ export interface SessionManagerLike {
   getLeafId(): string | null;
   getSessionId(): string;
   getEntry?(id: string): ProjectionEntry | undefined;
+  getHeader?(): unknown;
+}
+
+interface SessionHeaderLike {
+  readonly id?: string;
+  readonly parentSession?: string;
+}
+
+function sessionHeader(value: unknown): SessionHeaderLike {
+  if (!isPlainRecord(value)) return {};
+  return {
+    ...(typeof value.id === "string" ? { id: value.id } : {}),
+    ...(typeof value.parentSession === "string" ? { parentSession: value.parentSession } : {}),
+  };
+}
+
+async function readSessionHeader(path: string): Promise<SessionHeaderLike | undefined> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead === 0) return undefined;
+    const raw = buffer.subarray(0, bytesRead);
+    const end = raw.indexOf(10);
+    const line = (end >= 0 ? raw.subarray(0, end) : raw).toString("utf8");
+    const parsed: unknown = JSON.parse(line);
+    if (!isPlainRecord(parsed) || parsed.type !== "session") return undefined;
+    return sessionHeader(parsed);
+  } catch {
+    return undefined;
+  } finally {
+    if (handle) await handle.close().catch(() => undefined);
+  }
+}
+
+function sessionIdFromPath(path: string): string | undefined {
+  const file = basename(path);
+  if (!file.endsWith(".jsonl")) return undefined;
+  const stem = file.slice(0, -6);
+  const index = stem.lastIndexOf("_");
+  const candidate = index >= 0 ? stem.slice(index + 1) : undefined;
+  return candidate && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(candidate) ? candidate : undefined;
 }
 
 export interface UiLike {
@@ -103,7 +148,9 @@ export class SourcesController {
   private sessionId = "";
   private lastProjectedEntryId: string | undefined;
   private pendingReads = new Map<string, ReadBinding | PasteReadBinding>();
+  private readonly agentDir: string;
   private readonly pasteRoot: string;
+  private pasteSessionHashes = new Set<string>();
   private pendingObservations = new Map<string, SourceObservationV1[]>();
   private readonly mediaCache = new AttachmentMediaCache();
   private queuedRefresh: Promise<void> | undefined;
@@ -119,7 +166,8 @@ export class SourcesController {
   constructor(config: SourcesConfig, options: { agentDir?: string } = {}) {
     this.config = config;
     const agentDir = options.agentDir ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
-    this.pasteRoot = join(agentDir, "attachments", "pastes");
+    this.agentDir = resolve(agentDir);
+    this.pasteRoot = join(this.agentDir, "attachments", "pastes");
   }
 
   getGeneration(): number {
@@ -207,7 +255,34 @@ export class SourcesController {
     this.lastProjectedEntryId = undefined;
     this.leafId = null;
     this.sessionId = ctx.sessionManager.getSessionId();
+    this.pasteSessionHashes = await this.collectPasteSessionHashes(ctx);
     await this.refresh(ctx);
+  }
+
+  private async collectPasteSessionHashes(ctx: SessionContextLike): Promise<Set<string>> {
+    const hashes = new Set<string>();
+    const add = (id: unknown): void => {
+      if (typeof id === "string" && id.length > 0 && id.length <= 512) {
+        hashes.add(createHash("sha256").update(id).digest("hex"));
+      }
+    };
+    add(this.sessionId);
+    const manager = ctx.sessionManager;
+    if (typeof manager.getHeader !== "function") return hashes;
+    let parent = sessionHeader(manager.getHeader()).parentSession;
+    const visited = new Set<string>();
+    for (let depth = 0; typeof parent === "string" && parent.length > 0 && depth < 32 && !visited.has(parent); depth += 1) {
+      visited.add(parent);
+      const header = await readSessionHeader(parent);
+      if (header?.id) {
+        add(header.id);
+        parent = header.parentSession;
+      } else {
+        add(sessionIdFromPath(parent));
+        break;
+      }
+    }
+    return hashes;
   }
 
   onSessionShutdown(): void {
@@ -271,6 +346,7 @@ export class SourcesController {
       ...(assistantLinks ? { assistantLinks } : {}),
       isDenied: uri => this.isDenied(uri),
       pasteRoot: this.pasteRoot,
+      pasteSessionHashes: this.pasteSessionHashes,
     });
     if (result.mode !== "unchanged" || result.leafId !== this.leafId) {
       const stale =
@@ -299,7 +375,7 @@ export class SourcesController {
     if (!this.config.enabled || !this.config.adapters.document) return;
     const input = isPlainRecord(event.input) ? event.input : {};
     const result = createReadBinding(input.path, ctx.cwd);
-    if (result.ok) this.pendingReads.set(event.toolCallId, result.binding);
+    if (result.ok && !this.isPasteRootPath(result.binding.absolutePath)) this.pendingReads.set(event.toolCallId, result.binding);
   }
 
   /** 工具调用前补齐当前分支投影，再尝试受控会话粘贴附件读取通道。 */
@@ -321,23 +397,20 @@ export class SourcesController {
         ...this.matchingPasteRecordPaths(workspace.binding.absolutePath),
       ]);
       if (typeof input.path === "string") candidates.add(input.path);
-      let unreliableAttachment = false;
       for (const candidate of candidates) {
-        const paste = await createPasteReadBinding(candidate, { pasteRoot: this.pasteRoot, state: this.state });
+        const paste = await createPasteReadBinding(candidate, { agentDir: this.agentDir, state: this.state });
         if (paste.ok) {
           this.pendingReads.set(event.toolCallId, paste.binding);
           return;
         }
         if (paste.reason !== "not_attached" && paste.reason !== "invalid_path" && paste.reason !== "outside_root") {
-          unreliableAttachment = true;
-          break;
+          return;
         }
       }
-      if (unreliableAttachment) return;
-      this.pendingReads.set(event.toolCallId, workspace.binding);
+      // pasteRoot 内的文件只能走受控附件通道，任何失败都不得回退普通工作区 document 绑定。
       return;
     }
-    const paste = await createPasteReadBinding(input.path, { pasteRoot: this.pasteRoot, state: this.state });
+    const paste = await createPasteReadBinding(input.path, { agentDir: this.agentDir, state: this.state });
     if (paste.ok) this.pendingReads.set(event.toolCallId, paste.binding);
   }
 
@@ -432,7 +505,7 @@ export class SourcesController {
     } catch {
       return { ok: false, reason: "invalid_uri" };
     }
-    const binding = await createPasteReadBinding(path, { pasteRoot: this.pasteRoot, state: this.state });
+    const binding = await createPasteReadBinding(path, { agentDir: this.agentDir, state: this.state });
     if (binding.ok) return { ok: true, uri: pathToFileURL(binding.binding.absolutePath).href };
     if (binding.reason === "missing") return { ok: false, reason: "File missing" };
     if (binding.reason === "changed") return { ok: false, reason: "File changed" };
