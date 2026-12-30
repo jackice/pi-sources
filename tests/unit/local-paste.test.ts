@@ -517,6 +517,27 @@ describe("controller read channel and Sources UI", () => {
     expect(second.getCounts().total).toBe(0);
   });
 
+  it.skipIf(process.platform === "win32")("父会话路径为 FIFO 时不阻塞会话初始化并安全降级", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-parent-fifo-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const parentFifo = join(agentDir, "parent.jsonl");
+    execFileSync("mkfifo", [parentFifo]);
+    const ctx = {
+      cwd: agentDir, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: {
+        getEntries: () => [], getBranch: () => [], getLeafId: () => null, getSessionId: () => "session-1",
+        getHeader: () => ({ type: "session", id: "session-1", parentSession: parentFifo }),
+      },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    expect(controller.getCounts().total).toBe(0);
+  });
+
   it("位于 pasteRoot 内但未附着的文件不回退普通工作区 document 通道", async () => {
     const { SourcesController } = await import("../../src/pi/controller.js");
     const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-ctrl5-"));

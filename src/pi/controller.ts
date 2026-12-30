@@ -24,7 +24,7 @@ import {
   type ReadBinding,
 } from "./read-binding.js";
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -58,7 +58,12 @@ function sessionHeader(value: unknown): SessionHeaderLike {
 async function readSessionHeader(path: string): Promise<SessionHeaderLike | undefined> {
   let handle;
   try {
-    handle = await open(path, "r");
+    handle = await open(
+      path,
+      constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0),
+    );
+    const stat = await handle.stat();
+    if (!stat.isFile()) return undefined;
     const buffer = Buffer.allocUnsafe(64 * 1024);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     if (bytesRead === 0) return undefined;
