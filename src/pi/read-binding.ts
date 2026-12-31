@@ -105,8 +105,8 @@ export function createReadBinding(rawPath: unknown, cwd: string): ReadBindingRes
       return { ok: false, reason: "symlink" };
     }
     // cwd 本身可能位于 symlink 路径下；按真实根比较，避免把合法文件判成越界。
-    const realCwd = realpathSync(cwd);
-    const absolutePath = realpathSync(requested);
+    const realCwd = realpathSync.native(cwd);
+    const absolutePath = realpathSync.native(requested);
     if (!isInsideDirectory(realCwd, absolutePath)) return { ok: false, reason: "outside_cwd" };
     if (isSecretPath(absolutePath)) return { ok: false, reason: "secret_path" };
     const info = lstatSync(absolutePath);

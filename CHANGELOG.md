@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.4 — 2026-12-31
+
+- Use native canonical paths when classifying controlled paste reads so case-insensitive filesystem aliases cannot bypass the attachment channel; reject current/inherited session-hash store-shaped aliases even inside a frozen workspace root.
+- Record the projected tip on `SourcesState` and fall back to a full rebuild when callers supply a cursor that does not match the previous state, preventing cross-branch incremental leakage.
+- Parse fork session fallback filenames from the first underscore so session IDs containing underscores inherit attachments when the parent header is unreadable.
+- Normalize empty observation revisions to absent and guard registry identity so empty revision envelopes cannot alter a local attachment record.
+- Test suite: 163 tests.
+
 ## 0.4.3 — 2026-12-31
 
 - Add an initialization readiness boundary so early `refresh` calls cannot cache rejected paste projections or advance the projection cursor before session ownership hashes finish loading; initialization completes with a full projection and records the frozen workspace roots.

@@ -15,6 +15,7 @@ import {
   isControlledPastePath,
   isPasteStorePath,
   messageTextBlocks,
+  pasteStoreSessionHash,
   validatePasteAttachmentEntry,
 } from "../adapters/paste.js";
 import { LIMITS, SOURCE_NAMESPACE, type SourceObservationV1, type SourcesState, cloneSourcesState, emptySourcesState, sourceId, validateEnvelope } from "./types.js";
@@ -50,6 +51,29 @@ export interface ProjectionResult {
   leafId: string | null;
   mode: "incremental" | "rebuild" | "unchanged";
   projectedEntryIds: readonly string[];
+}
+
+const PROJECTED_TIP = Symbol("pi-sources.projectedTip");
+interface ProjectedState extends SourcesState {
+  readonly [PROJECTED_TIP]?: string | null;
+}
+
+export function markProjectedTip(state: SourcesState, tip: string | null): void {
+  Object.defineProperty(state, PROJECTED_TIP, {
+    value: tip,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function projectedTip(state: SourcesState): string | null | undefined {
+  return (state as ProjectedState)[PROJECTED_TIP];
+}
+
+function withProjectedTip(state: SourcesState, tip: string | null): SourcesState {
+  markProjectedTip(state, tip);
+  return state;
 }
 
 function branchChain(entries: readonly ProjectionEntry[], leafId: string | null): ProjectionEntry[] | undefined {
@@ -231,12 +255,19 @@ function isInsidePath(root: string, candidate: string): boolean {
   return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-function isControlledPasteUri(uri: string, pasteRoot: string, workspaceRoots?: readonly string[]): boolean {
+function isControlledPasteUri(
+  uri: string,
+  pasteRoot: string,
+  workspaceRoots?: readonly string[],
+  pasteSessionHashes?: ReadonlySet<string>,
+): boolean {
   if (uri.slice(0, 5).toLowerCase() !== "file:") return false;
   try {
     const path = fileURLToPath(uri);
     if (isInsidePath(pasteRoot, path)) return true;
     if (!isPasteStorePath(path)) return false;
+    const sessionHash = pasteStoreSessionHash(path);
+    if (sessionHash !== undefined && pasteSessionHashes?.has(sessionHash) === true) return true;
     // 明确属于已冻结工作区根的普通文件不按附件存储形状误判。
     if (workspaceRoots?.some((root) => isInsidePath(root, path))) return false;
     return true;
@@ -304,7 +335,12 @@ function applyMessageEntry(
     if (options.pasteRoot !== undefined) {
       const successfulRead = isSuccessfulReadResult(message);
       observations = observations.filter((observation) => {
-        if (!isControlledPasteUri(observation.uri, options.pasteRoot!, options.workspaceRoots)) return true;
+        if (!isControlledPasteUri(
+          observation.uri,
+          options.pasteRoot!,
+          options.workspaceRoots,
+          options.pasteSessionHashes,
+        )) return true;
         if (
           observation.kind !== "document" ||
           observation.adapter !== "document" ||
@@ -340,7 +376,7 @@ export function projectBranch(
   const chain = branchChain(entries, options.leafId);
   if (chain === undefined) {
     return {
-      state: emptySourcesState(),
+      state: withProjectedTip(emptySourcesState(), options.leafId),
       leafId: options.leafId,
       mode: "rebuild",
       projectedEntryIds: [],
@@ -348,7 +384,10 @@ export function projectBranch(
   }
 
   if (previous && options.lastProjectedEntryId !== undefined) {
-    const lastIndex = chain.findIndex((entry) => entry.id === options.lastProjectedEntryId);
+    const previousTip = projectedTip(previous);
+    const lastIndex = previousTip === options.lastProjectedEntryId
+      ? chain.findIndex((entry) => entry.id === options.lastProjectedEntryId)
+      : -1;
     if (lastIndex >= 0) {
       const pending = chain.slice(lastIndex + 1);
       if (pending.length === 0) {
@@ -365,7 +404,7 @@ export function projectBranch(
         if (entry) applyEntry(nextState, entry, chain, index, options);
       }
       return {
-        state: nextState,
+        state: withProjectedTip(nextState, options.leafId),
         leafId: options.leafId,
         mode: "incremental",
         projectedEntryIds: pending.map((entry) => entry.id),
@@ -379,7 +418,7 @@ export function projectBranch(
     if (entry) applyEntry(state, entry, chain, index, options);
   }
   return {
-    state,
+    state: withProjectedTip(state, options.leafId),
     leafId: options.leafId,
     mode: "rebuild",
     projectedEntryIds: chain.map((entry) => entry.id),

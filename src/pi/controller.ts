@@ -4,7 +4,7 @@ import { extractSurfObservation, parseSurfCommand } from "../adapters/surf.js";
 import { isPlainRecord } from "../core/guards.js";
 import { normalizeHttpUri } from "../core/normalize.js";
 import { isSuccessfulReadResult, readResultHasContent } from "../core/read-result.js";
-import { countSources, projectBranch, type ProjectionEntry, type ProjectionResult, type SourceCounts } from "../core/projection.js";
+import { countSources, markProjectedTip, projectBranch, type ProjectionEntry, type ProjectionResult, type SourceCounts } from "../core/projection.js";
 import { applyObservation } from "../core/registry.js";
 import type { AssistantLinkOptions } from "../adapters/assistant.js";
 import type { SourceObservationV1 as Observation } from "../core/types.js";
@@ -92,7 +92,7 @@ function sessionIdFromPath(path: string): string | undefined {
   const file = basename(path);
   if (!file.endsWith(".jsonl")) return undefined;
   const stem = file.slice(0, -6);
-  const index = stem.lastIndexOf("_");
+  const index = stem.indexOf("_");
   const candidate = index >= 0 ? stem.slice(index + 1) : undefined;
   return candidate && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(candidate) ? candidate : undefined;
 }
@@ -325,7 +325,7 @@ export class SourcesController {
     const lexicalWorkspaceRoot = resolve(ctx.cwd);
     let workspaceRoots: readonly string[] = [lexicalWorkspaceRoot];
     try {
-      const realWorkspaceRoot = realpathSync(lexicalWorkspaceRoot);
+      const realWorkspaceRoot = realpathSync.native(lexicalWorkspaceRoot);
       if (realWorkspaceRoot !== lexicalWorkspaceRoot) workspaceRoots = [lexicalWorkspaceRoot, realWorkspaceRoot];
     } catch {
       // 工作区不可达时保留词法根，供确定性投影分类使用。
@@ -537,16 +537,20 @@ export class SourcesController {
   }
 
   private isPasteRootPath(path: string): boolean {
-    const inside = (root: string): boolean => {
-      const rel = relative(root, path);
+    const inside = (root: string, target = path): boolean => {
+      const rel = relative(root, target);
       return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
     };
-    if (inside(this.pasteRoot)) return true;
-    try {
-      return inside(realpathSync(this.pasteRoot));
-    } catch {
-      return false;
-    }
+    const canonical = (target: string): string => {
+      try {
+        return realpathSync.native(target);
+      } catch {
+        return target;
+      }
+    };
+    if (inside(this.pasteRoot, path)) return true;
+    const realPath = canonical(path);
+    return inside(this.pasteRoot, realPath) || inside(canonical(this.pasteRoot), realPath);
   }
 
   private matchingPasteRecordPaths(realPath: string): string[] {
@@ -555,7 +559,7 @@ export class SourcesController {
       if (!record.localAttachment || record.uri.slice(0, 5).toLowerCase() !== "file:") continue;
       try {
         const candidate = fileURLToPath(record.uri);
-        if (realpathSync(candidate) === realPath) paths.push(candidate);
+        if (realpathSync.native(candidate) === realPath) paths.push(candidate);
       } catch {
         // 记录路径当前不可达时由 paste binding 报告 missing/changed。
       }
@@ -732,6 +736,7 @@ export class SourcesController {
       this.pendingObservations.clear();
       this.leafId = ctx.sessionManager.getLeafId();
       this.lastProjectedEntryId = this.leafId ?? event.messageEntryId;
+      markProjectedTip(this.state, this.lastProjectedEntryId);
       this.updateHud();
     } catch {
       if (generation !== this.generation) return;

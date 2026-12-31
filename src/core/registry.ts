@@ -36,7 +36,8 @@ export function applyObservation(
   observation: SourceObservationV1,
   context: ObservationContext,
 ): SourcesState {
-  const id = sourceId(observation.kind, observation.uri, observation.revision);
+  const revision = observation.revision === "" ? undefined : observation.revision;
+  const id = sourceId(observation.kind, observation.uri, revision);
   const records = state.records as Map<string, SourceRecord>;
   const existing = records.get(id);
   if (existing) {
@@ -48,8 +49,8 @@ export function applyObservation(
       lastEntryId: context.entryId,
       lastSequence: state.nextObservationSequence,
       ...(existing.title === undefined && observation.title !== undefined ? { title: observation.title } : {}),
-      ...(existing.revision === undefined && observation.revision !== undefined
-        ? { revision: observation.revision }
+      ...(existing.revision === undefined && revision !== undefined
+        ? { revision }
         : {}),
     });
     state.nextObservationSequence += 1;
@@ -71,7 +72,7 @@ export function applyObservation(
     observationCount: 1,
     lastSequence: state.nextObservationSequence,
     ...(observation.title === undefined ? {} : { title: observation.title }),
-    ...(observation.revision === undefined ? {} : { revision: observation.revision }),
+    ...(revision === undefined ? {} : { revision }),
   };
   state.nextObservationSequence += 1;
   records.set(id, record);

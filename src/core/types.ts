@@ -204,7 +204,7 @@ export function validateEnvelope(value: unknown): ValidationResult | undefined {
       evidence: evidence as EvidenceKind,
       adapter,
       ...(cleanTitle === undefined || cleanTitle.length === 0 ? {} : { title: cleanTitle }),
-      ...(revision === undefined ? {} : { revision }),
+      ...(revision === undefined || revision.length === 0 ? {} : { revision }),
       ...(cleanLocator === undefined || cleanLocator.length === 0 ? {} : { locator: cleanLocator }),
     });
   }

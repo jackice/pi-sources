@@ -26,7 +26,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const BIDI = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 const UNSAFE_PATH = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const REFERENCE = /^\[Local attachment: paste-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.md; read path: ("(?:\\.|[^"\\])*")\]$/;
-const PASTE_STORE_PATH = /(?:^|[\\/])attachments[\\/]pastes[\\/][0-9a-f]{64}[\\/][0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.md$/;
+const PASTE_STORE_PATH = /(?:^|[\\/])attachments[\\/]pastes[\\/]([0-9a-f]{64})[\\/][0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.md$/;
 const PASTE_ROOT_HASH = /^[0-9a-f]{64}$/;
 const MAX_ENTRY_BYTES = 64 * 1024;
 const MAX_FILES = 32;
@@ -151,6 +151,11 @@ export function validatePasteAttachmentEntry(value: unknown): PasteAttachmentEnt
 /** 仅依据持久化路径判断是否具有受控粘贴存储形状，不访问文件系统。 */
 export function isPasteStorePath(path: unknown): boolean {
   return typeof path === "string" && PASTE_STORE_PATH.test(path);
+}
+
+export function pasteStoreSessionHash(path: unknown): string | undefined {
+  if (typeof path !== "string") return undefined;
+  return PASTE_STORE_PATH.exec(path)?.[1];
 }
 
 export function controlledPasteSessionHash(path: unknown, pasteRoot: string): string | undefined {

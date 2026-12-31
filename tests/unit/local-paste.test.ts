@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -264,6 +265,34 @@ describe("local attachment projection", () => {
     expect(countSources(partial.state)).toEqual({ total: 1, attached: 1, accessed: 1, cited: 0, discovered: 0 });
   });
 
+  it("F11: 工作区内 symlink 别名即使使用当前会话 hash 也拒绝无 Attached 的粘贴证据", () => {
+    const aliasPath = `/workspace/alias/attachments/pastes/${SESSION_HASH}/${UUID}.md`;
+    const result = projectBranch([
+      readResultEntry("r1", null, pathToFileURL(aliasPath).href),
+    ], undefined, {
+      leafId: "r1",
+      pasteRoot,
+      pasteSessionHashes: sessionHashes,
+      workspaceRoots: ["/workspace"],
+    });
+    expect(result.state.records.size).toBe(0);
+    expect(result.state.rejectedObservations).toBeGreaterThan(0);
+  });
+
+  it("F11: 空字符串 revision 不得覆盖 Attached 的无 revision 身份", () => {
+    const entry = readResultEntry("r1", "p1", uri);
+    const message = entry.message as { details: { "pi-sources": { observations: Array<Record<string, unknown>> } } };
+    message.details["pi-sources"].observations[0]!.revision = "";
+    const result = projectBranch([
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+      entry,
+    ], undefined, { leafId: "r1", pasteRoot, pasteSessionHashes: sessionHashes });
+    const record = [...result.state.records.values()][0]!;
+    expect(record.revision).toBeUndefined();
+    expect([...record.evidence].sort()).toEqual(["accessed", "attached"]);
+  });
+
   it("F09: 历史投影不随文件系统变化而改变，增量与全量一致", async () => {
     const base = await mkdtemp(join(tmpdir(), "pi-sources-deterministic-"));
     cleanups.push(() => rm(base, { recursive: true, force: true }));
@@ -310,6 +339,26 @@ describe("local attachment projection", () => {
     await rm(workspaceFile);
     const fullDeleted = projectBranch(entries, undefined, options);
     expect(fullDeleted.state).toEqual(fullBefore.state);
+  });
+
+  it("P3: previous 状态 tip 与调用方游标不一致时退回完整重建，不泄漏旧分支", () => {
+    const branchA = [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+      readResultEntry("r1", "p1", uri),
+    ];
+    const previous = projectBranch(branchA, undefined, {
+      leafId: "r1", pasteRoot, pasteSessionHashes: sessionHashes,
+    }).state;
+    const branchB = [
+      userEntry("u1", null, "shared root"),
+      userEntry("u2", "u1", "other branch"),
+    ];
+    const result = projectBranch(branchB, previous, {
+      leafId: "u2", lastProjectedEntryId: "u1", pasteRoot, pasteSessionHashes: sessionHashes,
+    });
+    expect(result.mode).toBe("rebuild");
+    expect(result.state.records.size).toBe(0);
   });
 
   it("成功 read 在同一 URI 合并 accessed；重复 entry 幂等；哈希冲突拒绝且不误记 accessed", () => {
@@ -634,6 +683,36 @@ describe("controller read channel and Sources UI", () => {
     expect(controller.getState().rejectedObservations).toBe(0);
   });
 
+  it("P1: macOS 大小写别名路径不能绕过受控 pasteRoot 通道", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const base = await mkdtemp(join(tmpdir(), "pi-sources-case-alias-"));
+    cleanups.push(() => rm(base, { recursive: true, force: true }));
+    const agentDir = join(base, "Agent");
+    const workspace = base;
+    const pasteRoot = join(agentDir, "attachments", "pastes");
+    await mkdir(join(pasteRoot, SESSION_HASH), { recursive: true });
+    const realPath = join(pasteRoot, SESSION_HASH, `${UUID}.md`);
+    await writeFile(realPath, "abc");
+    const altPath = join(base, "agent", "attachments", "pastes", SESSION_HASH, `${UUID}.md`);
+    if (!existsSync(altPath)) return;
+    const ctx = {
+      cwd: workspace, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: { getEntries: () => [], getBranch: () => [], getLeafId: () => null, getSessionId: () => "session-1" },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    const call = { toolName: "read", toolCallId: "t1", input: { path: altPath } };
+    await controller.onToolCallAsync(call, ctx);
+    const result = await controller.onToolResultAsync({
+      ...call, content: [{ type: "text", text: "abc" }], details: undefined, isError: false,
+    }, ctx);
+    expect(result).toBeUndefined();
+    expect(controller.getCounts()).toEqual({ total: 0, attached: 0, accessed: 0, cited: 0, discovered: 0 });
+  });
+
   it("F11: 受控根路径别名仍拒绝无 Attached 的粘贴证据", async () => {
     const { SourcesController } = await import("../../src/pi/controller.js");
     const base = await mkdtemp(join(tmpdir(), "pi-sources-root-alias-"));
@@ -673,6 +752,33 @@ describe("controller read channel and Sources UI", () => {
     await controller.onSessionStart(ctx);
     expect(countSources(controller.getState())).toEqual({ total: 0, attached: 0, accessed: 0, cited: 0, discovered: 0 });
     expect(controller.getState().rejectedObservations).toBeGreaterThan(0);
+  });
+
+  it("P3: 父会话文件缺失且 sessionId 含下划线时仍按完整 ID 回退继承", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-fork-underscore-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const parentId = "my_custom_session_id";
+    const parentHash = createHash("sha256").update(parentId).digest("hex");
+    const root = join(agentDir, "attachments", "pastes");
+    const path = join(root, parentHash, `${UUID}.md`);
+    await mkdir(join(root, parentHash), { recursive: true });
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branch = [userEntry("u1", null, pasteRef(path)), pasteEntry("p1", "u1", "u1", path, sha)];
+    const ctx = {
+      cwd: agentDir, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: {
+        getEntries: () => branch, getBranch: () => branch, getLeafId: () => "p1", getSessionId: () => "fork-session",
+        getHeader: () => ({ type: "session", id: "fork-session", parentSession: join(agentDir, `2026-12-30T00-00-00-000Z_${parentId}.jsonl`) }),
+      },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    expect(controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
   });
 
   it("fork 通过 header.parentSession 继承祖先会话目录附件，但拒绝无关目录", async () => {
