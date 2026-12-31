@@ -3,6 +3,7 @@ import { documentObservation } from "../adapters/document.js";
 import { extractSurfObservation, parseSurfCommand } from "../adapters/surf.js";
 import { isPlainRecord } from "../core/guards.js";
 import { normalizeHttpUri } from "../core/normalize.js";
+import { isSuccessfulReadResult, readResultHasContent } from "../core/read-result.js";
 import { countSources, projectBranch, type ProjectionEntry, type ProjectionResult, type SourceCounts } from "../core/projection.js";
 import { applyObservation } from "../core/registry.js";
 import type { AssistantLinkOptions } from "../adapters/assistant.js";
@@ -47,13 +48,11 @@ interface SessionHeaderLike {
   readonly parentSession?: string;
 }
 
-function readResultHasContent(event: ToolResultLike): boolean {
-  if (event.isError) return false;
-  if (!Array.isArray(event.content) || event.content.length === 0) return false;
-  return event.content.some((block) => isPlainRecord(block) && (
-    (block.type === "text" && typeof block.text === "string") ||
-    (block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string")
-  ));
+interface ReadOperationToken {
+  readonly generation: number;
+  readonly epoch: number;
+  readonly sessionId: string;
+  readonly owner: SessionManagerLike | undefined;
 }
 
 function sessionHeader(value: unknown): SessionHeaderLike {
@@ -157,6 +156,7 @@ export function formatHud(counts: SourceCounts): string {
 export class SourcesController {
   readonly config: SourcesConfig;
   private generation = 0;
+  private readEpoch = 0;
   private state: SourcesState = emptySourcesState();
   private leafId: string | null = null;
   private sessionId = "";
@@ -214,6 +214,44 @@ export class SourcesController {
     return this.ownerManager !== undefined && ctx.sessionManager === this.ownerManager;
   }
 
+  private captureReadToken(): ReadOperationToken {
+    return {
+      generation: this.generation,
+      epoch: this.readEpoch,
+      sessionId: this.sessionId,
+      owner: this.ownerManager,
+    };
+  }
+
+  private isReadTokenCurrent(token: ReadOperationToken, ctx?: SessionContextLike): boolean {
+    return (
+      this.generation === token.generation &&
+      this.readEpoch === token.epoch &&
+      this.sessionId === token.sessionId &&
+      this.ownerManager === token.owner &&
+      (ctx === undefined || this.accepts(ctx))
+    );
+  }
+
+  private leafReachable(manager: SessionManagerLike, originLeafId: string | null | undefined): boolean {
+    if (originLeafId === undefined) return true;
+    const currentLeaf = manager.getLeafId();
+    if (currentLeaf === originLeafId) return true;
+    if (originLeafId === null || currentLeaf === null) return false;
+    const getEntry = manager.getEntry;
+    if (getEntry) {
+      const seen = new Set<string>();
+      let cursor: string | null = currentLeaf;
+      while (cursor && !seen.has(cursor)) {
+        if (cursor === originLeafId) return true;
+        seen.add(cursor);
+        cursor = getEntry.call(manager, cursor)?.parentId ?? null;
+      }
+      return false;
+    }
+    return manager.getBranch().some((entry) => entry.id === originLeafId);
+  }
+
   /** getEntry 覆盖整个会话树；turn_end 的条目还必须在当前 leaf 的祖先链上。 */
   private onCurrentBranch(ctx: SessionContextLike, id: string): boolean {
     const getEntry = ctx.sessionManager.getEntry;
@@ -260,7 +298,11 @@ export class SourcesController {
 
   async onSessionStart(ctx: SessionContextLike): Promise<void> {
     this.generation += 1;
-    this.ownerManager = ctx.sessionManager;
+    this.readEpoch += 1;
+    const generation = this.generation;
+    const manager = ctx.sessionManager;
+    const sessionId = manager.getSessionId();
+    this.ownerManager = manager;
     this.state = emptySourcesState();
     this.pendingReads.clear();
     this.pendingObservations.clear();
@@ -268,19 +310,22 @@ export class SourcesController {
     this.queuedRefresh = undefined;
     this.lastProjectedEntryId = undefined;
     this.leafId = null;
-    this.sessionId = ctx.sessionManager.getSessionId();
-    this.pasteSessionHashes = await this.collectPasteSessionHashes(ctx);
+    this.pasteSessionHashes = new Set();
+    this.sessionId = sessionId;
+    const hashes = await this.collectPasteSessionHashes(ctx, sessionId);
+    if (this.generation !== generation || this.ownerManager !== manager || this.sessionId !== sessionId) return;
+    this.pasteSessionHashes = hashes;
     await this.refresh(ctx);
   }
 
-  private async collectPasteSessionHashes(ctx: SessionContextLike): Promise<Set<string>> {
+  private async collectPasteSessionHashes(ctx: SessionContextLike, sessionId: string): Promise<Set<string>> {
     const hashes = new Set<string>();
     const add = (id: unknown): void => {
       if (typeof id === "string" && id.length > 0 && id.length <= 512) {
         hashes.add(createHash("sha256").update(id).digest("hex"));
       }
     };
-    add(this.sessionId);
+    add(sessionId);
     const manager = ctx.sessionManager;
     if (typeof manager.getHeader !== "function") return hashes;
     let parent = sessionHeader(manager.getHeader()).parentSession;
@@ -301,6 +346,7 @@ export class SourcesController {
 
   async onSessionTree(ctx: SessionContextLike): Promise<void> {
     if (!this.accepts(ctx)) return;
+    this.readEpoch += 1;
     this.pendingReads.clear();
     this.pendingObservations.clear();
     await this.refresh(ctx);
@@ -308,6 +354,7 @@ export class SourcesController {
 
   onSessionShutdown(): void {
     this.generation += 1;
+    this.readEpoch += 1;
     this.ownerManager = undefined;
     this.pendingReads.clear();
     this.pendingObservations.clear();
@@ -402,16 +449,25 @@ export class SourcesController {
   /** 工具调用前补齐当前分支投影，再尝试受控会话粘贴附件读取通道。 */
   async onToolCallAsync(event: ToolCallLike, ctx: SessionContextLike): Promise<void> {
     if (!this.accepts(ctx) || event.toolName !== "read") return;
+    const token = this.captureReadToken();
+    const callLeaf = ctx.sessionManager.getLeafId();
+    const current = (): boolean => this.isReadTokenCurrent(token, ctx) && ctx.sessionManager.getLeafId() === callLeaf;
     this.pendingReads.delete(event.toolCallId);
     if (!this.config.enabled || !this.config.adapters.document) return;
     const input = isPlainRecord(event.input) ? event.input : {};
     const workspace = createReadBinding(input.path, ctx.cwd);
     if (workspace.ok && !this.isPasteRootPath(workspace.binding.absolutePath)) {
-      this.pendingReads.set(event.toolCallId, workspace.binding);
+      if (current()) this.pendingReads.set(event.toolCallId, workspace.binding);
       return;
     }
     await this.refresh(ctx);
-    if (!this.accepts(ctx) || !this.config.enabled || !this.config.adapters.document) return;
+    if (!current() || !this.config.enabled || !this.config.adapters.document) return;
+    const bindingOptions = {
+      agentDir: this.agentDir,
+      state: this.state,
+      sessionId: this.sessionId,
+      leafId: ctx.sessionManager.getLeafId(),
+    };
     if (workspace.ok) {
       const candidates = new Set<string>([
         workspace.binding.absolutePath,
@@ -419,11 +475,9 @@ export class SourcesController {
       ]);
       if (typeof input.path === "string") candidates.add(input.path);
       for (const candidate of candidates) {
-        const paste = await createPasteReadBinding(candidate, {
-          agentDir: this.agentDir,
-          state: this.state,
-          sessionId: ctx.sessionManager.getSessionId(),
-        });
+        if (!current()) return;
+        const paste = await createPasteReadBinding(candidate, { ...bindingOptions, state: this.state });
+        if (!current()) return;
         if (paste.ok) {
           this.pendingReads.set(event.toolCallId, paste.binding);
           return;
@@ -435,12 +489,8 @@ export class SourcesController {
       // pasteRoot 内的文件只能走受控附件通道，任何失败都不得回退普通工作区 document 绑定。
       return;
     }
-    const paste = await createPasteReadBinding(input.path, {
-      agentDir: this.agentDir,
-      state: this.state,
-      sessionId: ctx.sessionManager.getSessionId(),
-    });
-    if (paste.ok) this.pendingReads.set(event.toolCallId, paste.binding);
+    const paste = await createPasteReadBinding(input.path, { ...bindingOptions, state: this.state });
+    if (current() && paste.ok) this.pendingReads.set(event.toolCallId, paste.binding);
   }
 
   private isPasteRootPath(path: string): boolean {
@@ -487,31 +537,37 @@ export class SourcesController {
   /** 粘贴附件读取需在工具成功后异步复核 inode/size/mtime/hash，确认后才写 accessed。 */
   async onToolResultAsync(event: ToolResultLike, ctx?: SessionContextLike): Promise<{ details: unknown } | undefined> {
     if (ctx && !this.accepts(ctx)) return undefined;
+    const token = this.captureReadToken();
     const binding = this.pendingReads.get(event.toolCallId);
     if (!binding || !("channel" in binding) || binding.channel !== "paste") {
       return this.onToolResult(event, ctx);
     }
     this.pendingReads.delete(event.toolCallId);
-    if (!this.config.enabled || !this.config.adapters.document || !readResultHasContent(event)) return undefined;
-    if (!this.ownerManager) return undefined;
-    const owner = this.ownerManager;
+    if (!this.config.enabled || !this.config.adapters.document || !isSuccessfulReadResult(event)) return undefined;
+    if (!this.ownerManager || !this.isReadTokenCurrent(token, ctx)) return undefined;
     const confirmed = await confirmPasteReadBinding(binding);
-    if (!confirmed || this.ownerManager !== owner) return undefined;
-    if (ctx && !this.accepts(ctx)) return undefined;
-    if (!(await this.pasteBindingCurrent(binding, ctx))) return undefined;
+    if (!confirmed || !this.isReadTokenCurrent(token, ctx)) return undefined;
+    if (!(await this.pasteBindingCurrent(binding, ctx, token))) return undefined;
+    if (!this.isReadTokenCurrent(token, ctx)) return undefined;
     return this.mergeObservations(event, [documentObservation(binding)]);
   }
 
-  private async pasteBindingCurrent(binding: PasteReadBinding, ctx?: SessionContextLike): Promise<boolean> {
-    if (!this.ownerManager) return false;
+  private async pasteBindingCurrent(
+    binding: PasteReadBinding,
+    ctx: SessionContextLike | undefined,
+    token: ReadOperationToken,
+  ): Promise<boolean> {
+    if (!this.ownerManager || !this.isReadTokenCurrent(token, ctx)) return false;
     if (ctx) {
       if (!this.accepts(ctx)) return false;
       const refreshed = await this.refresh(ctx);
-      if (!this.accepts(ctx)) return false;
+      if (!this.isReadTokenCurrent(token, ctx)) return false;
       const currentLeaf = ctx.sessionManager.getLeafId();
       if (refreshed.leafId !== currentLeaf || this.leafId !== currentLeaf) return false;
       if (ctx.sessionManager.getSessionId() !== this.sessionId) return false;
     }
+    const manager = ctx?.sessionManager ?? this.ownerManager;
+    if (!this.leafReachable(manager, binding.leafId)) return false;
     if (binding.sessionId !== undefined && binding.sessionId !== this.sessionId) return false;
     const uri = pathToFileURL(binding.absolutePath).href;
     for (const record of this.state.records.values()) {

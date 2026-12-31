@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 — 2026-12-31
+
+- Add a read-operation epoch and branch leaf binding so in-flight paste read bindings and result confirmations are invalidated by `session_tree`, session switches, shutdown, or branch changes; sibling branches sharing a local attachment cannot reuse stale read operations.
+- Guard fork session initialization with captured generation/session identity so late parent-session hash reads cannot overwrite the active session's attachment ownership state.
+- Share one pure read-result validator between live collection and history projection; controlled paste `accessed` entries now require a successful `read` toolResult with valid content.
+- Make historical paste projection deterministic by validating controlled paths and store-shaped URIs without live filesystem realpath checks; correlated historical evidence is unchanged by file renames, deletions, modifications, or symlink creation, while Open still re-validates the current file.
+- Test suite: 152 tests.
+
 ## 0.4.1 — 2026-12-31
 
 - Require controlled `pasteRoot` document `accessed` envelopes to match an existing `attached` local attachment record on the current branch; ordinary document envelopes can no longer create standalone paste sources, including case-insensitive `FILE:` scheme and symlink-alias paths.

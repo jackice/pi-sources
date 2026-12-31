@@ -48,17 +48,24 @@ function pasteEntry(id: string, parentId: string | null, userEntryId: string, pa
   };
 }
 
-function readResultEntry(id: string, parentId: string | null, uri: string): ProjectionEntry {
+function readResultEntry(
+  id: string,
+  parentId: string | null,
+  uri: string,
+  message: Record<string, unknown> = {},
+): ProjectionEntry {
   return {
     type: "message", id, parentId,
     message: {
       role: "toolResult", toolName: "read", isError: false,
+      content: [{ type: "text", text: "abc" }],
       details: {
         [SOURCE_NAMESPACE]: {
           version: 1,
           observations: [{ kind: "document", uri, evidence: "accessed", adapter: "document" }],
         },
       },
+      ...message,
     },
   };
 }
@@ -231,6 +238,78 @@ describe("local attachment projection", () => {
       pasteEntry("p1", "u1", "u1", ancestorPath, sha),
     ], undefined, { leafId: "p1", pasteRoot, pasteSessionHashes: new Set([SESSION_HASH, ancestorHash]) });
     expect(inherited.state.records.size).toBe(1);
+  });
+
+  it("F08: 受控粘贴 Accessed 必须来自成功且含内容的 read toolResult", () => {
+    const entries = (message: Record<string, unknown>): ProjectionEntry[] => [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+      readResultEntry("r1", "p1", uri, message),
+    ];
+    for (const message of [
+      { isError: true },
+      { content: [] },
+      { content: undefined },
+      { toolName: "bash" },
+    ]) {
+      const result = projectBranch(entries(message), undefined, {
+        leafId: "r1", pasteRoot, pasteSessionHashes: sessionHashes,
+      });
+      expect(countSources(result.state)).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
+      expect(result.state.rejectedObservations).toBeGreaterThan(0);
+    }
+    const partial = projectBranch(entries({
+      content: [{ type: "text", text: "line 1\n\n[Showing lines 1-1 of 10. Use offset=2 to continue.]" }],
+    }), undefined, { leafId: "r1", pasteRoot, pasteSessionHashes: sessionHashes });
+    expect(countSources(partial.state)).toEqual({ total: 1, attached: 1, accessed: 1, cited: 0, discovered: 0 });
+  });
+
+  it("F09: 历史投影不随文件系统变化而改变，增量与全量一致", async () => {
+    const base = await mkdtemp(join(tmpdir(), "pi-sources-deterministic-"));
+    cleanups.push(() => rm(base, { recursive: true, force: true }));
+    const agentDir = join(base, "agent");
+    const pasteRootFs = join(agentDir, "attachments", "pastes");
+    const pastePath = join(pasteRootFs, SESSION_HASH, `${UUID}.md`);
+    await mkdir(join(pasteRootFs, SESSION_HASH), { recursive: true });
+    await writeFile(pastePath, "abc");
+    const workspaceFile = join(base, "notes.md");
+    await writeFile(workspaceFile, "workspace");
+    const workspaceUri = pathToFileURL(workspaceFile).href;
+    const pasteUri = pathToFileURL(pastePath).href;
+    const workspaceRead: ProjectionEntry = {
+      type: "message", id: "r0", parentId: null,
+      message: {
+        role: "toolResult", toolName: "read", isError: false,
+        content: [{ type: "text", text: "workspace" }],
+        details: {
+          [SOURCE_NAMESPACE]: {
+            version: 1,
+            observations: [{ kind: "document", uri: workspaceUri, evidence: "accessed", adapter: "document" }],
+          },
+        },
+      },
+    };
+    const entries: ProjectionEntry[] = [
+      workspaceRead,
+      userEntry("u1", "r0", pasteRef(pastePath)),
+      pasteEntry("p1", "u1", "u1", pastePath, sha),
+      readResultEntry("r1", "p1", pasteUri),
+    ];
+    const options = { leafId: "r1", pasteRoot: pasteRootFs, pasteSessionHashes: sessionHashes };
+    const previous = projectBranch(entries.slice(0, 3), undefined, { ...options, leafId: "p1" }).state;
+    const fullBefore = projectBranch(entries, undefined, options);
+    expect(countSources(fullBefore.state)).toEqual({ total: 2, attached: 1, accessed: 2, cited: 0, discovered: 0 });
+
+    await rm(workspaceFile);
+    await symlink(pastePath, workspaceFile);
+    const fullAfter = projectBranch(entries, undefined, options);
+    const incrementalAfter = projectBranch(entries, previous, { ...options, lastProjectedEntryId: "p1" });
+    expect(fullAfter.state).toEqual(fullBefore.state);
+    expect(incrementalAfter.state).toEqual(fullAfter.state);
+
+    await rm(workspaceFile);
+    const fullDeleted = projectBranch(entries, undefined, options);
+    expect(fullDeleted.state).toEqual(fullBefore.state);
   });
 
   it("成功 read 在同一 URI 合并 accessed；重复 entry 幂等；哈希冲突拒绝且不误记 accessed", () => {

@@ -148,6 +148,11 @@ export function validatePasteAttachmentEntry(value: unknown): PasteAttachmentEnt
   return { version: 1, userEntryId: value.userEntryId, files };
 }
 
+/** 仅依据持久化路径判断是否具有受控粘贴存储形状，不访问文件系统。 */
+export function isPasteStorePath(path: unknown): boolean {
+  return typeof path === "string" && PASTE_STORE_PATH.test(path);
+}
+
 export function controlledPasteSessionHash(path: unknown, pasteRoot: string): string | undefined {
   if (!isSafePastePath(path) || !isSafePastePath(pasteRoot)) return undefined;
   const rel = relative(pasteRoot, path);
