@@ -42,6 +42,7 @@ export interface ProjectionOptions {
   isDenied?: (uri: string) => boolean;
   pasteRoot?: string;
   pasteSessionHashes?: ReadonlySet<string>;
+  workspaceRoots?: readonly string[];
 }
 
 export interface ProjectionResult {
@@ -230,11 +231,15 @@ function isInsidePath(root: string, candidate: string): boolean {
   return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-function isControlledPasteUri(uri: string, pasteRoot: string): boolean {
+function isControlledPasteUri(uri: string, pasteRoot: string, workspaceRoots?: readonly string[]): boolean {
   if (uri.slice(0, 5).toLowerCase() !== "file:") return false;
   try {
     const path = fileURLToPath(uri);
-    return isInsidePath(pasteRoot, path) || isPasteStorePath(path);
+    if (isInsidePath(pasteRoot, path)) return true;
+    if (!isPasteStorePath(path)) return false;
+    // 明确属于已冻结工作区根的普通文件不按附件存储形状误判。
+    if (workspaceRoots?.some((root) => isInsidePath(root, path))) return false;
+    return true;
   } catch {
     return false;
   }
@@ -299,7 +304,7 @@ function applyMessageEntry(
     if (options.pasteRoot !== undefined) {
       const successfulRead = isSuccessfulReadResult(message);
       observations = observations.filter((observation) => {
-        if (!isControlledPasteUri(observation.uri, options.pasteRoot!)) return true;
+        if (!isControlledPasteUri(observation.uri, options.pasteRoot!, options.workspaceRoots)) return true;
         if (
           observation.kind !== "document" ||
           observation.adapter !== "document" ||

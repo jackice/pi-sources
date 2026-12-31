@@ -598,6 +598,83 @@ describe("controller read channel and Sources UI", () => {
     });
   });
 
+  it("F11: 普通工作区同形 attachments/pastes 路径仍投影为普通 Document", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const base = await mkdtemp(join(tmpdir(), "pi-sources-workspace-shape-"));
+    cleanups.push(() => rm(base, { recursive: true, force: true }));
+    const agentDir = join(base, "agent");
+    const workspace = join(base, "workspace");
+    const workspaceFile = join(workspace, "attachments", "pastes", "a".repeat(64), `${UUID}.md`);
+    await mkdir(join(workspace, "attachments", "pastes", "a".repeat(64)), { recursive: true });
+    await writeFile(workspaceFile, "workspace notes");
+    const uri = pathToFileURL(workspaceFile).href;
+    const entries: ProjectionEntry[] = [{
+      type: "message", id: "r1", parentId: null,
+      message: {
+        role: "toolResult", toolName: "read", isError: false,
+        content: [{ type: "text", text: "workspace notes" }],
+        details: {
+          [SOURCE_NAMESPACE]: {
+            version: 1,
+            observations: [{ kind: "document", uri, evidence: "accessed", adapter: "document" }],
+          },
+        },
+      },
+    }];
+    const ctx = {
+      cwd: workspace, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: { getEntries: () => entries, getBranch: () => entries, getLeafId: () => "r1", getSessionId: () => "session-1" },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    expect(countSources(controller.getState())).toEqual({ total: 1, attached: 0, accessed: 1, cited: 0, discovered: 0 });
+    expect(controller.getState().rejectedObservations).toBe(0);
+  });
+
+  it("F11: 受控根路径别名仍拒绝无 Attached 的粘贴证据", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const base = await mkdtemp(join(tmpdir(), "pi-sources-root-alias-"));
+    cleanups.push(() => rm(base, { recursive: true, force: true }));
+    const agentDir = join(base, "agent");
+    const workspace = join(base, "workspace");
+    await mkdir(workspace, { recursive: true });
+    const pasteRoot = join(agentDir, "attachments", "pastes");
+    await mkdir(join(pasteRoot, SESSION_HASH), { recursive: true });
+    const realPath = join(pasteRoot, SESSION_HASH, `${UUID}.md`);
+    await writeFile(realPath, "abc");
+    const alias = join(base, "alias");
+    await symlink(agentDir, alias);
+    const aliasPath = join(alias, "attachments", "pastes", SESSION_HASH, `${UUID}.md`);
+    const uri = pathToFileURL(aliasPath).href;
+    const entries: ProjectionEntry[] = [{
+      type: "message", id: "r1", parentId: null,
+      message: {
+        role: "toolResult", toolName: "read", isError: false,
+        content: [{ type: "text", text: "abc" }],
+        details: {
+          [SOURCE_NAMESPACE]: {
+            version: 1,
+            observations: [{ kind: "document", uri, evidence: "accessed", adapter: "document" }],
+          },
+        },
+      },
+    }];
+    const ctx = {
+      cwd: workspace, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: { getEntries: () => entries, getBranch: () => entries, getLeafId: () => "r1", getSessionId: () => "session-1" },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    expect(countSources(controller.getState())).toEqual({ total: 0, attached: 0, accessed: 0, cited: 0, discovered: 0 });
+    expect(controller.getState().rejectedObservations).toBeGreaterThan(0);
+  });
+
   it("fork 通过 header.parentSession 继承祖先会话目录附件，但拒绝无关目录", async () => {
     const { SourcesController } = await import("../../src/pi/controller.js");
     const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-fork-"));

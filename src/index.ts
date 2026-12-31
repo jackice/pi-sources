@@ -113,8 +113,9 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
   };
 
   const ensureActive = async (ctx: ExtensionContext): Promise<SourcesController | undefined> => {
-    if (controller) return controller;
     if (starting) return starting;
+    if (controller?.isReady()) return controller;
+    if (controller) return undefined;
     const token = generation;
     const task = (async () => {
       const instance = await createController(ctx, token);
@@ -136,7 +137,16 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
     const token = ++generation;
     if (ctx.mode !== "tui") {
       // 非 TUI 保持首个相关事件按需初始化，避免 print/JSON/RPC 冷启动多加载适配器。
-      if (controller) await controller.onSessionStart(ctx);
+      if (controller) {
+        const instance = controller;
+        const task = instance.onSessionStart(ctx).then(() => instance);
+        starting = task;
+        try {
+          await task;
+        } finally {
+          if (starting === task) starting = undefined;
+        }
+      }
       return;
     }
     const task = startSession(ctx, token);

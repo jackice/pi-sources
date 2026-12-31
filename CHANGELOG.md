@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 — 2026-12-31
+
+- Add an initialization readiness boundary so early `refresh` calls cannot cache rejected paste projections or advance the projection cursor before session ownership hashes finish loading; initialization completes with a full projection and records the frozen workspace roots.
+- Make `ensureActive` wait for starting sessions instead of returning an uninitialized controller, and make tool read lifecycle events wait for readiness before establishing bindings or evidence.
+- Distinguish ordinary workspace paths that match `attachments/pastes/<hash>/<uuid>.md` from actual controlled paste storage using frozen lexical/real workspace roots, while still rejecting alias paths outside the workspace as uncontrolled paste evidence.
+- Test suite: 158 tests.
+
 ## 0.4.2 — 2026-12-31
 
 - Add a read-operation epoch and branch leaf binding so in-flight paste read bindings and result confirmations are invalidated by `session_tree`, session switches, shutdown, or branch changes; sibling branches sharing a local attachment cannot reuse stale read operations.

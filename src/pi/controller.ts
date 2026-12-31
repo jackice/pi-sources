@@ -157,6 +157,10 @@ export class SourcesController {
   readonly config: SourcesConfig;
   private generation = 0;
   private readEpoch = 0;
+  private initialized = false;
+  private readyPromise: Promise<void> = Promise.resolve();
+  private resolveReady: (() => void) | undefined;
+  private workspaceRoots: readonly string[] = [];
   private state: SourcesState = emptySourcesState();
   private leafId: string | null = null;
   private sessionId = "";
@@ -186,6 +190,10 @@ export class SourcesController {
 
   getGeneration(): number {
     return this.generation;
+  }
+
+  isReady(): boolean {
+    return this.initialized;
   }
 
   getState(): SourcesState {
@@ -221,6 +229,11 @@ export class SourcesController {
       sessionId: this.sessionId,
       owner: this.ownerManager,
     };
+  }
+
+  private async waitUntilReady(token: ReadOperationToken, ctx?: SessionContextLike): Promise<boolean> {
+    if (!this.initialized) await this.readyPromise;
+    return this.initialized && this.isReadTokenCurrent(token, ctx);
   }
 
   private isReadTokenCurrent(token: ReadOperationToken, ctx?: SessionContextLike): boolean {
@@ -297,11 +310,27 @@ export class SourcesController {
   }
 
   async onSessionStart(ctx: SessionContextLike): Promise<void> {
+    this.resolveReady?.();
+    this.readyPromise = Promise.resolve();
+    this.resolveReady = undefined;
+    const ready = Promise.withResolvers<void>();
+    const resolveReady = ready.resolve;
+    this.readyPromise = ready.promise;
+    this.resolveReady = resolveReady;
     this.generation += 1;
     this.readEpoch += 1;
     const generation = this.generation;
     const manager = ctx.sessionManager;
     const sessionId = manager.getSessionId();
+    const lexicalWorkspaceRoot = resolve(ctx.cwd);
+    let workspaceRoots: readonly string[] = [lexicalWorkspaceRoot];
+    try {
+      const realWorkspaceRoot = realpathSync(lexicalWorkspaceRoot);
+      if (realWorkspaceRoot !== lexicalWorkspaceRoot) workspaceRoots = [lexicalWorkspaceRoot, realWorkspaceRoot];
+    } catch {
+      // 工作区不可达时保留词法根，供确定性投影分类使用。
+    }
+    this.initialized = false;
     this.ownerManager = manager;
     this.state = emptySourcesState();
     this.pendingReads.clear();
@@ -312,10 +341,17 @@ export class SourcesController {
     this.leafId = null;
     this.pasteSessionHashes = new Set();
     this.sessionId = sessionId;
-    const hashes = await this.collectPasteSessionHashes(ctx, sessionId);
-    if (this.generation !== generation || this.ownerManager !== manager || this.sessionId !== sessionId) return;
-    this.pasteSessionHashes = hashes;
-    await this.refresh(ctx);
+    this.workspaceRoots = workspaceRoots;
+    try {
+      const hashes = await this.collectPasteSessionHashes(ctx, sessionId);
+      if (this.generation !== generation || this.ownerManager !== manager || this.sessionId !== sessionId) return;
+      this.pasteSessionHashes = hashes;
+      this.initialized = true;
+      await this.refresh(ctx);
+    } finally {
+      resolveReady();
+      if (this.resolveReady === resolveReady) this.resolveReady = undefined;
+    }
   }
 
   private async collectPasteSessionHashes(ctx: SessionContextLike, sessionId: string): Promise<Set<string>> {
@@ -355,6 +391,11 @@ export class SourcesController {
   onSessionShutdown(): void {
     this.generation += 1;
     this.readEpoch += 1;
+    this.initialized = false;
+    this.resolveReady?.();
+    this.resolveReady = undefined;
+    this.readyPromise = Promise.resolve();
+    this.workspaceRoots = [];
     this.ownerManager = undefined;
     this.pendingReads.clear();
     this.pendingObservations.clear();
@@ -382,7 +423,7 @@ export class SourcesController {
   }
 
   async refresh(ctx: SessionContextLike): Promise<ProjectionResult> {
-    if (!this.accepts(ctx)) {
+    if (!this.accepts(ctx) || !this.initialized) {
       return { state: this.state, leafId: this.leafId, mode: "unchanged", projectedEntryIds: [] };
     }
     const generation = this.generation;
@@ -415,6 +456,7 @@ export class SourcesController {
       isDenied: uri => this.isDenied(uri),
       pasteRoot: this.pasteRoot,
       pasteSessionHashes: this.pasteSessionHashes,
+      ...(this.workspaceRoots.length === 0 ? {} : { workspaceRoots: this.workspaceRoots }),
     });
     if (result.mode !== "unchanged" || result.leafId !== this.leafId) {
       const stale =
@@ -438,7 +480,7 @@ export class SourcesController {
   }
 
   onToolCall(event: ToolCallLike, ctx: SessionContextLike): void {
-    if (!this.accepts(ctx) || event.toolName !== "read") return;
+    if (!this.accepts(ctx) || !this.initialized || event.toolName !== "read") return;
     this.pendingReads.delete(event.toolCallId);
     if (!this.config.enabled || !this.config.adapters.document) return;
     const input = isPlainRecord(event.input) ? event.input : {};
@@ -450,6 +492,7 @@ export class SourcesController {
   async onToolCallAsync(event: ToolCallLike, ctx: SessionContextLike): Promise<void> {
     if (!this.accepts(ctx) || event.toolName !== "read") return;
     const token = this.captureReadToken();
+    if (!(await this.waitUntilReady(token, ctx))) return;
     const callLeaf = ctx.sessionManager.getLeafId();
     const current = (): boolean => this.isReadTokenCurrent(token, ctx) && ctx.sessionManager.getLeafId() === callLeaf;
     this.pendingReads.delete(event.toolCallId);
@@ -538,6 +581,7 @@ export class SourcesController {
   async onToolResultAsync(event: ToolResultLike, ctx?: SessionContextLike): Promise<{ details: unknown } | undefined> {
     if (ctx && !this.accepts(ctx)) return undefined;
     const token = this.captureReadToken();
+    if (!(await this.waitUntilReady(token, ctx))) return undefined;
     const binding = this.pendingReads.get(event.toolCallId);
     if (!binding || !("channel" in binding) || binding.channel !== "paste") {
       return this.onToolResult(event, ctx);
@@ -628,7 +672,7 @@ export class SourcesController {
    * 分支跳转、fork、压缩与恢复仍走 refresh 的完整重建。
    */
   async onTurnEnd(event: TurnEndLike, ctx: SessionContextLike): Promise<void> {
-    if (!this.accepts(ctx)) return;
+    if (!this.accepts(ctx) || !this.initialized) return;
     if (!this.onCurrentBranch(ctx, event.messageEntryId)) return;
     if (ctx.sessionManager.getBranch().some((entry) => entry.id === event.messageEntryId)) {
       await this.refresh(ctx);

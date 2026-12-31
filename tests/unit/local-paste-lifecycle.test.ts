@@ -71,7 +71,7 @@ function pasteEntry(id: string, parentId: string | null, userEntryId: string, pa
   };
 }
 
-async function fixture() {
+async function fixture(start = true) {
   const { SourcesController } = await import("../../src/pi/controller.js");
   const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-lifecycle-"));
   cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
@@ -107,7 +107,7 @@ async function fixture() {
     enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
     adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
   }, { agentDir });
-  await controller.onSessionStart(ctx);
+  if (start) await controller.onSessionStart(ctx);
   const todo = userEntry("u2", "p1", "后续说明");
   const sibling = assistantEntry("b1", "p1");
   return { controller, ctx, path, user, paste, todo, sibling, setBranch };
@@ -188,6 +188,112 @@ describe("local paste async lifecycle", () => {
     }, f.ctx);
     expect(result).toBeUndefined();
     expect(f.controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
+  });
+
+  it("F10: early refresh during session hash collection cannot cache rejected paste", async () => {
+    const f = await fixture(false);
+    const internals = f.controller as unknown as {
+      collectPasteSessionHashes: (ctx: SessionContextLike) => Promise<Set<string>>;
+    };
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    internals.collectPasteSessionHashes = async () => {
+      started.resolve();
+      await release.promise;
+      return new Set([SESSION_HASH]);
+    };
+    const start = f.controller.onSessionStart(f.ctx);
+    await started.promise;
+    const early = await f.controller.refresh(f.ctx);
+    expect(early.mode).toBe("unchanged");
+    expect(f.controller.getCounts().attached).toBe(0);
+    release.resolve();
+    await start;
+    expect(f.controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
+  });
+
+  it("F10: fork parent-header read delay cannot cache rejected inherited paste", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-fork-ready-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const parentSessionId = "parent-session";
+    const parentHash = createHash("sha256").update(parentSessionId).digest("hex");
+    const parentFile = join(agentDir, "2026-12-30T00-00-00-000Z_parent-session.jsonl");
+    await writeFile(parentFile, JSON.stringify({ type: "session", id: parentSessionId, timestamp: "2026-12-30T00:00:00.000Z", cwd: agentDir }) + "\n");
+    const root = join(agentDir, "attachments", "pastes");
+    const path = join(root, parentHash, `${UUID}.md`);
+    await mkdir(join(root, parentHash), { recursive: true });
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branch = [userEntry("u1", null, pasteRef(path)), pasteEntry("p1", "u1", "u1", path, sha)];
+    const ctx: SessionContextLike = {
+      cwd: agentDir,
+      mode: "tui",
+      ui: { notify: () => {} },
+      sessionManager: {
+        getEntries: () => branch,
+        getBranch: () => branch,
+        getLeafId: () => "p1",
+        getSessionId: () => "session-1",
+        getHeader: () => ({ type: "session", id: "session-1", parentSession: parentFile }),
+      },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    const internals = controller as unknown as {
+      collectPasteSessionHashes: (ctx: SessionContextLike, sessionId: string) => Promise<Set<string>>;
+    };
+    const original = internals.collectPasteSessionHashes.bind(controller);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    internals.collectPasteSessionHashes = async (context, sessionId) => {
+      started.resolve();
+      await release.promise;
+      return original(context, sessionId);
+    };
+    const start = controller.onSessionStart(ctx);
+    await started.promise;
+    const early = await controller.refresh(ctx);
+    expect(early.mode).toBe("unchanged");
+    expect(controller.getCounts().attached).toBe(0);
+    release.resolve();
+    await start;
+    expect(controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
+  });
+
+  it("F10: tool events wait for initialization instead of missing paste evidence", async () => {
+    const f = await fixture(false);
+    const internals = f.controller as unknown as {
+      collectPasteSessionHashes: (ctx: SessionContextLike) => Promise<Set<string>>;
+    };
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    internals.collectPasteSessionHashes = async () => {
+      started.resolve();
+      await release.promise;
+      return new Set([SESSION_HASH]);
+    };
+    const start = f.controller.onSessionStart(f.ctx);
+    await started.promise;
+    let callSettled = false;
+    const call = { ...readCall("t1"), input: { path: f.path } };
+    const pendingCall = f.controller.onToolCallAsync(call, f.ctx).then(() => { callSettled = true; });
+    await Promise.resolve();
+    expect(callSettled).toBe(false);
+    release.resolve();
+    await start;
+    await pendingCall;
+    const result = await f.controller.onToolResultAsync({
+      ...call,
+      content: [{ type: "text", text: "abc" }],
+      details: undefined,
+      isError: false,
+    }, f.ctx);
+    expect(result?.details).toMatchObject({
+      "pi-sources": { observations: [{ kind: "document", evidence: "accessed", adapter: "document" }] },
+    });
   });
 
   it("F07: stale fork initialization cannot overwrite the new session attachment hashes", async () => {
