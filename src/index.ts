@@ -181,7 +181,7 @@ export default function piSourcesExtension(pi: ExtensionAPI): void {
 
   pi.on("session_tree", async (_event, ctx) => {
     const active = await ensureActive(ctx);
-    await active?.refresh(ctx);
+    await active?.onSessionTree(ctx);
   });
 
   pi.on("session_compact", async (_event, ctx) => {

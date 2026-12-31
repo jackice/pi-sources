@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { confirmReadBinding, createReadBinding } from "../../src/pi/read-binding.js";
@@ -59,6 +60,40 @@ describe("A05: 有界 envelope 校验", () => {
     }));
     const { envelope } = buildEnvelope(observations);
     expect(Buffer.byteLength(JSON.stringify(envelope), "utf8")).toBeLessThanOrEqual(16 * 1024);
+  });
+
+  it("R07: 受控文档 file URI 允许编码膨胀，普通 URI 仍保持 2048 与 16 KiB 预算", () => {
+    const longPath = `/tmp/${"中文目录/".repeat(60)}agent/attachments/pastes/${"a".repeat(64)}/11111111-1111-4111-8111-111111111111.md`;
+    const fileUri = pathToFileURL(longPath).href;
+    expect(Buffer.byteLength(longPath, "utf8")).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(fileUri, "utf8")).toBeGreaterThan(2048);
+    const observation = { kind: "document" as const, uri: fileUri, evidence: "accessed" as const, adapter: "document" };
+    const built = buildEnvelope([observation]);
+    expect(built.envelope.observations).toHaveLength(1);
+    expect(built.omitted).toBe(0);
+    expect(Buffer.byteLength(JSON.stringify(built.envelope), "utf8")).toBeLessThanOrEqual(16 * 1024);
+    expect(validateEnvelope(built.envelope)?.envelope.observations).toHaveLength(1);
+
+    const web = { kind: "web" as const, uri: `https://example.com/${"a".repeat(3000)}`, evidence: "accessed" as const, adapter: "x" };
+    expect(buildEnvelope([web]).envelope.observations).toHaveLength(0);
+    expect(validateEnvelope({ version: 1, observations: [web] })?.rejected).toBe(1);
+
+    const overPath = `/tmp/${"a".repeat(2100)}.md`;
+    const overPathUri = pathToFileURL(overPath).href;
+    expect(Buffer.byteLength(overPathUri, "utf8")).toBeLessThanOrEqual(8 * 1024);
+    const overDocument = { kind: "document" as const, uri: overPathUri, evidence: "accessed" as const, adapter: "document" };
+    expect(buildEnvelope([overDocument]).envelope.observations).toHaveLength(0);
+    expect(validateEnvelope({ version: 1, observations: [overDocument] })?.rejected).toBe(1);
+
+    const longFiles = Array.from({ length: 10 }, (_, index) => ({
+      kind: "document" as const,
+      uri: pathToFileURL(`${longPath.slice(0, -3)}${index}.md`).href,
+      evidence: "accessed" as const,
+      adapter: "document",
+    }));
+    const bounded = buildEnvelope(longFiles);
+    expect(Buffer.byteLength(JSON.stringify(bounded.envelope), "utf8")).toBeLessThanOrEqual(16 * 1024);
+    expect(bounded.omitted).toBeGreaterThan(0);
   });
 
   it("超过 16 KiB 的持久化 envelope 整体拒绝，不截成假地址", () => {

@@ -18,11 +18,13 @@ export interface PasteReadBinding extends ReadBinding {
   channel: "paste";
   sha256: string;
   agentDir: string;
+  sessionId?: string;
 }
 
 export interface PasteReadOptions {
   agentDir: string;
   state: SourcesState;
+  sessionId?: string;
 }
 
 export type PasteReadBindingFailure =
@@ -292,6 +294,7 @@ export async function createPasteReadBinding(
       size: hashed.size,
       mtimeMs: hashed.mtimeMs,
       sha256: hashed.sha256,
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     },
   };
 }

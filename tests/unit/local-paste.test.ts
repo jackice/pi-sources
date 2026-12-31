@@ -103,6 +103,58 @@ describe("local attachment projection", () => {
     expect(countSources(result.state)).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
   });
 
+  it("R06: 当前分支没有 Attached 时拒绝受控 pasteRoot 的通用 document Accessed envelope", () => {
+    const result = projectBranch([
+      userEntry("u1", null, "no attachment"),
+      readResultEntry("r1", "u1", uri),
+    ], undefined, { leafId: "r1", pasteRoot, pasteSessionHashes: sessionHashes });
+    expect(result.state.records.size).toBe(0);
+    expect(result.state.rejectedObservations).toBeGreaterThan(0);
+  });
+
+  it("R06: 拒绝 FILE: 大写协议与 symlink 别名路径的受控 pasteRoot Accessed", async () => {
+    const base = await mkdtemp(join(tmpdir(), "pi-sources-alias-"));
+    cleanups.push(() => rm(base, { recursive: true, force: true }));
+    const agentDir = join(base, "agent");
+    const pasteRootReal = join(agentDir, "attachments", "pastes");
+    await mkdir(join(pasteRootReal, SESSION_HASH), { recursive: true });
+    const alias = join(base, "alias");
+    await symlink(agentDir, alias);
+    const realPath = join(pasteRootReal, SESSION_HASH, `${UUID}.md`);
+    const aliasPath = join(alias, "attachments", "pastes", SESSION_HASH, `${UUID}.md`);
+    await writeFile(realPath, "abc");
+    const upperUri = pathToFileURL(realPath).href.replace(/^file:/, "FILE:");
+    const aliasUri = pathToFileURL(aliasPath).href;
+    const upper = projectBranch([
+      userEntry("u1", null, "no attachment"),
+      readResultEntry("r1", "u1", upperUri),
+    ], undefined, { leafId: "r1", pasteRoot: pasteRootReal, pasteSessionHashes: sessionHashes });
+    expect(upper.state.records.size).toBe(0);
+    const aliasResult = projectBranch([
+      userEntry("u1", null, "no attachment"),
+      readResultEntry("r1", "u1", aliasUri),
+    ], undefined, { leafId: "r1", pasteRoot: pasteRootReal, pasteSessionHashes: sessionHashes });
+    expect(aliasResult.state.records.size).toBe(0);
+  });
+
+  it("R07: 多层中文路径导致 file URI 编码膨胀时 Attached 与 Accessed 仍一致", () => {
+    const longRoot = `/tmp/${"中文目录/".repeat(60)}agent/attachments/pastes`;
+    const longPath = `${longRoot}/${SESSION_HASH}/${UUID}.md`;
+    const longUri = pathToFileURL(longPath).href;
+    expect(Buffer.byteLength(longPath, "utf8")).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(longUri, "utf8")).toBeGreaterThan(2048);
+    const result = projectBranch([
+      userEntry("u1", null, pasteRef(longPath)),
+      pasteEntry("p1", "u1", "u1", longPath, sha),
+      readResultEntry("r1", "p1", longUri),
+    ], undefined, { leafId: "r1", pasteRoot: longRoot, pasteSessionHashes: sessionHashes });
+    expect(countSources(result.state)).toEqual({ total: 1, attached: 1, accessed: 1, cited: 0, discovered: 0 });
+    expect([...result.state.records.values()][0]).toMatchObject({
+      uri: longUri,
+      localAttachment: { sha256: sha, bytes: 3, lines: 153 },
+    });
+  });
+
   it("拒绝伪造引用、祖先缺失、路径逃逸与 root 外路径", () => {
     const missingRef = projectBranch([
       userEntry("u1", null, "no attachment reference"),
@@ -600,6 +652,219 @@ describe("controller read channel and Sources UI", () => {
     expect(result?.details).toMatchObject({
       "pi-sources": { observations: [{ kind: "document", uri: pathToFileURL(path).href, evidence: "accessed" }] },
     });
+    expect(controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
+  });
+
+  it("R08/R09: read 结果缺失内容不产生 Accessed，合法部分读取仍产生 Accessed", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-ctrl6-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const cwd = join(agentDir, "workspace");
+    await mkdir(cwd, { recursive: true });
+    const root = join(agentDir, "attachments", "pastes");
+    const session = join(root, SESSION_HASH);
+    await mkdir(session, { recursive: true });
+    const path = join(session, `${UUID}.md`);
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branch: ProjectionEntry[] = [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+    ];
+    const ctx = {
+      cwd, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: { getEntries: () => branch, getBranch: () => branch, getLeafId: () => "p1", getSessionId: () => "session-1" },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    const call = { toolName: "read", toolCallId: "t1", input: { path } };
+    await controller.onToolCallAsync(call, ctx);
+    const empty = await controller.onToolResultAsync({
+      ...call, content: [], details: undefined, isError: false,
+    }, ctx);
+    expect(empty).toBeUndefined();
+    const partialCall = { ...call, toolCallId: "t2" };
+    await controller.onToolCallAsync(partialCall, ctx);
+    const partial = await controller.onToolResultAsync({
+      ...partialCall,
+      content: [{ type: "text", text: "line 1\n\n[Showing lines 1-1 of 10. Use offset=2 to continue.]" }],
+      details: undefined,
+      isError: false,
+    }, ctx);
+    expect(partial?.details).toMatchObject({
+      "pi-sources": { observations: [{ kind: "document", uri: pathToFileURL(path).href, evidence: "accessed", adapter: "document" }] },
+    });
+  });
+
+  it("R04/R05: read 绑定在分支切换及异步校验期间切分支后失效，不产生旧分支 Accessed", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-ctrl7-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const cwd = join(agentDir, "workspace");
+    await mkdir(cwd, { recursive: true });
+    const root = join(agentDir, "attachments", "pastes");
+    const session = join(root, SESSION_HASH);
+    await mkdir(session, { recursive: true });
+    const path = join(session, `${UUID}.md`);
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branchA: ProjectionEntry[] = [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+    ];
+    const branchB: ProjectionEntry[] = [userEntry("u2", null, "other branch")];
+    let branch = branchA;
+    let leaf: string | null = "p1";
+    const ctx = {
+      cwd, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: {
+        getEntries: () => [...branchA, ...branchB],
+        getBranch: () => branch,
+        getLeafId: () => leaf,
+        getSessionId: () => "session-1",
+      },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    await controller.onToolCallAsync({ toolName: "read", toolCallId: "t1", input: { path } }, ctx);
+    branch = branchB;
+    leaf = "u2";
+    await controller.refresh(ctx);
+    const stale = await controller.onToolResultAsync({
+      toolName: "read", toolCallId: "t1", input: { path },
+      content: [{ type: "text", text: "abc" }], details: undefined, isError: false,
+    }, ctx);
+    expect(stale).toBeUndefined();
+    expect(controller.getCounts()).toEqual({ total: 0, attached: 0, accessed: 0, cited: 0, discovered: 0 });
+
+    branch = branchA;
+    leaf = "p1";
+    await controller.refresh(ctx);
+    await controller.onToolCallAsync({ toolName: "read", toolCallId: "t2", input: { path } }, ctx);
+    const pending = controller.onToolResultAsync({
+      toolName: "read", toolCallId: "t2", input: { path },
+      content: [{ type: "text", text: "abc" }], details: undefined, isError: false,
+    }, ctx);
+    branch = branchB;
+    leaf = "u2";
+    await controller.refresh(ctx);
+    expect(await pending).toBeUndefined();
+    expect(controller.getCounts()).toEqual({ total: 0, attached: 0, accessed: 0, cited: 0, discovered: 0 });
+  });
+
+  it("pasteBindingCurrent 在 refresh 被并发分支切换打断时 fail closed", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-ctrl9-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const cwd = join(agentDir, "workspace");
+    await mkdir(cwd, { recursive: true });
+    const root = join(agentDir, "attachments", "pastes");
+    const session = join(root, SESSION_HASH);
+    await mkdir(session, { recursive: true });
+    const path = join(session, `${UUID}.md`);
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branchA: ProjectionEntry[] = [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+    ];
+    const branchB: ProjectionEntry[] = [
+      userEntry("u2", null, "other branch"),
+      {
+        type: "message", id: "a2", parentId: "u2",
+        message: { role: "assistant", content: [{ type: "text", text: "hi" }] },
+      },
+    ];
+    const branchC: ProjectionEntry[] = [
+      userEntry("u3", null, "third branch"),
+      {
+        type: "message", id: "a3", parentId: "u3",
+        message: { role: "assistant", content: [{ type: "text", text: "hi" }] },
+      },
+    ];
+    let branch = branchA;
+    let leaf: string | null = "p1";
+    const ctx = {
+      cwd, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: {
+        getEntries: () => [...branchA, ...branchB, ...branchC],
+        getBranch: () => branch,
+        getLeafId: () => leaf,
+        getSessionId: () => "session-1",
+      },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    await controller.onToolCallAsync({ toolName: "read", toolCallId: "t1", input: { path } }, ctx);
+    const internals = controller as unknown as {
+      loadAssistantLinks: () => Promise<(content: unknown, options: never) => unknown[]>;
+    };
+    const original = internals.loadAssistantLinks.bind(controller);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    internals.loadAssistantLinks = async () => {
+      started.resolve();
+      await release.promise;
+      return original();
+    };
+    branch = branchB;
+    leaf = "a2";
+    const pending = controller.onToolResultAsync({
+      toolName: "read", toolCallId: "t1", input: { path },
+      content: [{ type: "text", text: "abc" }], details: undefined, isError: false,
+    }, ctx);
+    await started.promise;
+    branch = branchC;
+    leaf = "a3";
+    release.resolve();
+    expect(await pending).toBeUndefined();
+  });
+
+  it("session_tree 使 pending paste read binding 作废", async () => {
+    const { SourcesController } = await import("../../src/pi/controller.js");
+    const agentDir = await mkdtemp(join(tmpdir(), "pi-sources-ctrl8-"));
+    cleanups.push(() => rm(agentDir, { recursive: true, force: true }));
+    const cwd = join(agentDir, "workspace");
+    await mkdir(cwd, { recursive: true });
+    const root = join(agentDir, "attachments", "pastes");
+    const session = join(root, SESSION_HASH);
+    await mkdir(session, { recursive: true });
+    const path = join(session, `${UUID}.md`);
+    await writeFile(path, "abc");
+    const sha = createHash("sha256").update("abc").digest("hex");
+    const branch: ProjectionEntry[] = [
+      userEntry("u1", null, pasteRef(path)),
+      pasteEntry("p1", "u1", "u1", path, sha),
+    ];
+    const ctx = {
+      cwd, mode: "tui" as const, ui: { notify: () => {} },
+      sessionManager: { getEntries: () => branch, getBranch: () => branch, getLeafId: () => "p1", getSessionId: () => "session-1" },
+    };
+    const controller = new SourcesController({
+      enabled: true, hud: true, hudIcons: true, includeDiscovered: false,
+      adapters: { surf: true, document: true }, denyHosts: [], maxSources: 2000, allowPrivateHosts: false,
+    }, { agentDir });
+    await controller.onSessionStart(ctx);
+    await controller.onToolCallAsync({ toolName: "read", toolCallId: "t1", input: { path } }, ctx);
+    const onSessionTree = (controller as unknown as {
+      onSessionTree?: (context: unknown) => Promise<void>;
+    }).onSessionTree;
+    expect(onSessionTree).toBeTypeOf("function");
+    await onSessionTree?.call(controller, ctx);
+    const result = await controller.onToolResultAsync({
+      toolName: "read", toolCallId: "t1", input: { path },
+      content: [{ type: "text", text: "abc" }], details: undefined, isError: false,
+    }, ctx);
+    expect(result).toBeUndefined();
     expect(controller.getCounts()).toEqual({ total: 1, attached: 1, accessed: 0, cited: 0, discovered: 0 });
   });
 });

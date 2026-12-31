@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 import { isPlainRecord } from "./guards.js";
 
@@ -11,6 +12,8 @@ export const LIMITS = {
   structuredDepth: 12,
   structuredNodes: 4096,
   uriBytes: 2048,
+  filePathBytes: 2048,
+  fileUriBytes: 8 * 1024,
   titleBytes: 256,
   locatorBytes: 128,
   envelopeBytes: 16 * 1024,
@@ -120,6 +123,18 @@ function utf8Length(text: string): number {
   return Buffer.byteLength(text, "utf8");
 }
 
+function uriWithinLimits(kind: SourceKind, uri: string): boolean {
+  if (kind === "document" && uri.slice(0, 5).toLowerCase() === "file:") {
+    if (utf8Length(uri) > LIMITS.fileUriBytes) return false;
+    try {
+      return utf8Length(fileURLToPath(uri)) <= LIMITS.filePathBytes;
+    } catch {
+      return false;
+    }
+  }
+  return utf8Length(uri) <= LIMITS.uriBytes;
+}
+
 function singleLine(value: string): string {
   return value.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/[\u0000-\u001f\u007f]/g, "").trim();
 }
@@ -158,7 +173,7 @@ export function validateEnvelope(value: unknown): ValidationResult | undefined {
       rejected += 1;
       continue;
     }
-    if (typeof uri !== "string" || uri.length === 0 || utf8Length(uri) > LIMITS.uriBytes) {
+    if (typeof uri !== "string" || uri.length === 0 || !uriWithinLimits(kind as SourceKind, uri)) {
       rejected += 1;
       continue;
     }
@@ -221,7 +236,7 @@ export interface EnvelopeBuildResult {
 export function buildEnvelope(observations: readonly SourceObservationV1[]): EnvelopeBuildResult {
   const withinFieldLimits = observations.filter(
     (observation) =>
-      utf8Length(observation.uri) <= LIMITS.uriBytes &&
+      uriWithinLimits(observation.kind, observation.uri) &&
       (observation.title === undefined || utf8Length(observation.title) <= LIMITS.titleBytes) &&
       (observation.locator === undefined || utf8Length(observation.locator) <= LIMITS.locatorBytes) &&
       (observation.revision === undefined || utf8Length(observation.revision) <= LIMITS.locatorBytes),

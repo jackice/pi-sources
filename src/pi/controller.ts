@@ -47,6 +47,15 @@ interface SessionHeaderLike {
   readonly parentSession?: string;
 }
 
+function readResultHasContent(event: ToolResultLike): boolean {
+  if (event.isError) return false;
+  if (!Array.isArray(event.content) || event.content.length === 0) return false;
+  return event.content.some((block) => isPlainRecord(block) && (
+    (block.type === "text" && typeof block.text === "string") ||
+    (block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string")
+  ));
+}
+
 function sessionHeader(value: unknown): SessionHeaderLike {
   if (!isPlainRecord(value)) return {};
   return {
@@ -290,6 +299,13 @@ export class SourcesController {
     return hashes;
   }
 
+  async onSessionTree(ctx: SessionContextLike): Promise<void> {
+    if (!this.accepts(ctx)) return;
+    this.pendingReads.clear();
+    this.pendingObservations.clear();
+    await this.refresh(ctx);
+  }
+
   onSessionShutdown(): void {
     this.generation += 1;
     this.ownerManager = undefined;
@@ -403,7 +419,11 @@ export class SourcesController {
       ]);
       if (typeof input.path === "string") candidates.add(input.path);
       for (const candidate of candidates) {
-        const paste = await createPasteReadBinding(candidate, { agentDir: this.agentDir, state: this.state });
+        const paste = await createPasteReadBinding(candidate, {
+          agentDir: this.agentDir,
+          state: this.state,
+          sessionId: ctx.sessionManager.getSessionId(),
+        });
         if (paste.ok) {
           this.pendingReads.set(event.toolCallId, paste.binding);
           return;
@@ -415,7 +435,11 @@ export class SourcesController {
       // pasteRoot 内的文件只能走受控附件通道，任何失败都不得回退普通工作区 document 绑定。
       return;
     }
-    const paste = await createPasteReadBinding(input.path, { agentDir: this.agentDir, state: this.state });
+    const paste = await createPasteReadBinding(input.path, {
+      agentDir: this.agentDir,
+      state: this.state,
+      sessionId: ctx.sessionManager.getSessionId(),
+    });
     if (paste.ok) this.pendingReads.set(event.toolCallId, paste.binding);
   }
 
@@ -435,7 +459,7 @@ export class SourcesController {
   private matchingPasteRecordPaths(realPath: string): string[] {
     const paths: string[] = [];
     for (const record of this.state.records.values()) {
-      if (!record.localAttachment || !record.uri.startsWith("file:")) continue;
+      if (!record.localAttachment || record.uri.slice(0, 5).toLowerCase() !== "file:") continue;
       try {
         const candidate = fileURLToPath(record.uri);
         if (realpathSync(candidate) === realPath) paths.push(candidate);
@@ -468,13 +492,39 @@ export class SourcesController {
       return this.onToolResult(event, ctx);
     }
     this.pendingReads.delete(event.toolCallId);
-    if (!this.config.enabled || !this.config.adapters.document || event.isError) return undefined;
+    if (!this.config.enabled || !this.config.adapters.document || !readResultHasContent(event)) return undefined;
     if (!this.ownerManager) return undefined;
     const owner = this.ownerManager;
     const confirmed = await confirmPasteReadBinding(binding);
     if (!confirmed || this.ownerManager !== owner) return undefined;
     if (ctx && !this.accepts(ctx)) return undefined;
+    if (!(await this.pasteBindingCurrent(binding, ctx))) return undefined;
     return this.mergeObservations(event, [documentObservation(binding)]);
+  }
+
+  private async pasteBindingCurrent(binding: PasteReadBinding, ctx?: SessionContextLike): Promise<boolean> {
+    if (!this.ownerManager) return false;
+    if (ctx) {
+      if (!this.accepts(ctx)) return false;
+      const refreshed = await this.refresh(ctx);
+      if (!this.accepts(ctx)) return false;
+      const currentLeaf = ctx.sessionManager.getLeafId();
+      if (refreshed.leafId !== currentLeaf || this.leafId !== currentLeaf) return false;
+      if (ctx.sessionManager.getSessionId() !== this.sessionId) return false;
+    }
+    if (binding.sessionId !== undefined && binding.sessionId !== this.sessionId) return false;
+    const uri = pathToFileURL(binding.absolutePath).href;
+    for (const record of this.state.records.values()) {
+      if (
+        record.kind === "document" &&
+        record.uri === uri &&
+        record.localAttachment?.sha256 === binding.sha256 &&
+        record.evidence.has("attached")
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private mergeObservations(
@@ -503,7 +553,7 @@ export class SourcesController {
   async localAttachmentOpenTarget(
     record: SourceRecord,
   ): Promise<{ ok: true; uri: string } | { ok: false; reason: string }> {
-    if (!record.localAttachment || !record.uri.startsWith("file:")) return { ok: false, reason: "not_local_attachment" };
+    if (!record.localAttachment || record.uri.slice(0, 5).toLowerCase() !== "file:") return { ok: false, reason: "not_local_attachment" };
     let path: string;
     try {
       path = fileURLToPath(record.uri);
@@ -593,6 +643,7 @@ export class SourcesController {
 
   private observationsFor(event: ToolResultLike): SourceObservationV1[] {
     if (!this.config.enabled || event.isError) return [];
+    if (event.toolName === "read" && !readResultHasContent(event)) return [];
     const input = isPlainRecord(event.input) ? event.input : {};
     if (event.toolName === "read" && this.config.adapters.document) {
       const binding = this.pendingReads.get(event.toolCallId);

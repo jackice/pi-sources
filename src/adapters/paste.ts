@@ -1,4 +1,5 @@
 import { basename, isAbsolute, normalize, relative, sep } from "node:path";
+import { LIMITS } from "../core/types.js";
 
 export const PASTE_CUSTOM_TYPE = "pi-prompt.pastes";
 
@@ -30,7 +31,7 @@ const PASTE_ROOT_HASH = /^[0-9a-f]{64}$/;
 const MAX_ENTRY_BYTES = 64 * 1024;
 const MAX_FILES = 32;
 const MAX_TITLE_BYTES = 256;
-const MAX_PATH_BYTES = 2048;
+const MAX_PATH_BYTES = LIMITS.filePathBytes;
 const MAX_REFERENCE_BYTES = 4096;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_LINES = 16 * 1024 * 1024;

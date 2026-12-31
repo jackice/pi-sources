@@ -1,4 +1,6 @@
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ATTACHMENT_ANONYMOUS_TITLE,
   ATTACHMENT_CUSTOM_TYPE,
@@ -222,6 +224,37 @@ function applyPasteEntry(
   }
 }
 
+function canonicalPath(path: string): string {
+  let current = path;
+  const tail: string[] = [];
+  while (true) {
+    try {
+      const real = realpathSync(current);
+      return tail.length > 0 ? join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return path;
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+function isInsidePath(root: string, candidate: string): boolean {
+  const rel = relative(resolve(root), resolve(candidate));
+  return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function insidePasteRoot(uri: string, pasteRoot: string): boolean {
+  if (uri.slice(0, 5).toLowerCase() !== "file:") return false;
+  try {
+    const path = fileURLToPath(uri);
+    return isInsidePath(pasteRoot, path) || isInsidePath(canonicalPath(pasteRoot), canonicalPath(path));
+  } catch {
+    return false;
+  }
+}
+
 function applyEntry(
   state: SourcesState,
   entry: ProjectionEntry,
@@ -277,7 +310,24 @@ function applyMessageEntry(
     }
     state.rejectedObservations += validated.rejected;
     if (validated.truncated) state.truncatedInputs += 1;
-    applyEnvelope(state, validated.envelope, {
+    let observations = validated.envelope.observations;
+    if (options.pasteRoot !== undefined) {
+      observations = observations.filter((observation) => {
+        if (!insidePasteRoot(observation.uri, options.pasteRoot!)) return true;
+        const existing = state.records.get(sourceId(observation.kind, observation.uri, observation.revision));
+        if (
+          observation.kind === "document" &&
+          observation.adapter === "document" &&
+          existing?.localAttachment !== undefined &&
+          existing.evidence.has("attached")
+        ) {
+          return true;
+        }
+        state.rejectedObservations += 1;
+        return false;
+      });
+    }
+    applyEnvelope(state, { ...validated.envelope, observations }, {
       entryId: entry.id,
       ...(options.maxSources === undefined ? {} : { maxSources: options.maxSources }),
     });

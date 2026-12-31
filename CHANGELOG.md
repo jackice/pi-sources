@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 — 2026-12-31
+
+- Require controlled `pasteRoot` document `accessed` envelopes to match an existing `attached` local attachment record on the current branch; ordinary document envelopes can no longer create standalone paste sources, including case-insensitive `FILE:` scheme and symlink-alias paths.
+- Bind paste read bindings to the session, invalidate pending bindings on `session_tree`, and require a fresh current-branch leaf plus matching attachment URI and SHA256 after async confirmation and refresh.
+- Require successful Pi `read` results to contain valid content blocks; `content: []` and malformed or missing content no longer produce `accessed`, while valid empty or partial text blocks still do.
+- Allow percent-encoded `file://` document URIs for raw paths within the 2048-byte path limit (8 KiB encoded URI cap), keeping 2048-byte limits for other URIs and the 16 KiB envelope bound.
+- Test suite: 146 tests.
+
 ## 0.4.0 — local pasted attachments
 
 - Consume `pi-prompt.pastes` version 1 custom entries with strict schema, ancestor user-message, complete single-block reference, current/inherited session hash, and controlled path validation; project them as `document` sources keyed by canonical `file://` URI without a revision.
